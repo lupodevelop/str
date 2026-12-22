@@ -6,17 +6,47 @@ import gleam/string
 
 /// Converts every character that has an ASCII equivalent and keeps the others.
 /// Works one codepoint at a time, so a letter is converted even when combining
-/// marks follow it.
-pub fn replace_characters(text: String) -> String {
+/// marks follow it. The marks are removed unless `keep_marks` is True.
+pub fn fold(text: String, keep_marks: Bool) -> String {
   text
   |> string.to_utf_codepoints
-  |> list.fold("", fn(acc, cp) {
-    let char = string.from_utf_codepoints([cp])
-    case string.utf_codepoint_to_int(cp) < 0x80 {
-      True -> acc <> char
-      False -> acc <> replacement(char)
+  |> fold_loop(keep_marks, [])
+  |> string.from_utf_codepoints
+}
+
+fn fold_loop(
+  codepoints: List(UtfCodepoint),
+  keep_marks: Bool,
+  acc: List(UtfCodepoint),
+) -> List(UtfCodepoint) {
+  case codepoints {
+    [] -> list.reverse(acc)
+    [cp, ..rest] -> {
+      let code = string.utf_codepoint_to_int(cp)
+      let acc = case code < 0x80 {
+        True -> [cp, ..acc]
+        False ->
+          case is_combining_mark(code) {
+            True if keep_marks -> [cp, ..acc]
+            True -> acc
+            False ->
+              string.from_utf_codepoints([cp])
+              |> replacement
+              |> string.to_utf_codepoints
+              |> list.fold(acc, list.prepend)
+          }
+      }
+      fold_loop(rest, keep_marks, acc)
     }
-  })
+  }
+}
+
+fn is_combining_mark(code: Int) -> Bool {
+  { code >= 0x0300 && code <= 0x036F }
+  || { code >= 0x1AB0 && code <= 0x1AFF }
+  || { code >= 0x1DC0 && code <= 0x1DFF }
+  || { code >= 0x20D0 && code <= 0x20FF }
+  || { code >= 0xFE20 && code <= 0xFE2F }
 }
 
 fn replacement(char: String) -> String {
@@ -176,32 +206,4 @@ fn replacement(char: String) -> String {
     "…" -> "..."
     _ -> char
   }
-}
-
-/// Removes Unicode combining marks (diacritics) from a string.
-pub fn remove_combining_marks(s: String) -> String {
-  let cps = string.to_utf_codepoints(s)
-  let filtered =
-    list.filter(cps, fn(cp) {
-      case string.utf_codepoint_to_int(cp) {
-        i ->
-          case
-            i >= 0x0300
-            && i <= 0x036F
-            || i >= 0x1AB0
-            && i <= 0x1AFF
-            || i >= 0x1DC0
-            && i <= 0x1DFF
-            || i >= 0x20D0
-            && i <= 0x20FF
-            || i >= 0xFE20
-            && i <= 0xFE2F
-          {
-            True -> False
-            False -> True
-          }
-      }
-    })
-
-  string.from_utf_codepoints(filtered)
 }

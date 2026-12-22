@@ -1,13 +1,10 @@
 import gleam/list
 import gleam/string
 import str
-import str/internal/translit
 
-pub fn ascii_fold_internal_helpers_test() {
+pub fn ascii_fold_removes_marks_test() {
   // remove combining marks should strip acute accent
-  let with_comb = "e\u{0301}"
-  let removed = translit.remove_combining_marks(with_comb)
-  assert removed == "e"
+  assert str.ascii_fold("e\u{0301}") == "e"
 }
 
 pub fn ascii_fold_ligature_test() {
@@ -257,4 +254,14 @@ pub fn ascii_fold_applies_normalizer_between_passes_test() {
   assert str.ascii_fold_with_normalizer("ñe", compose) == "ne"
   assert str.ascii_fold_no_decompose_with_normalizer("ñe", compose)
     == "ne\u{0301}"
+}
+
+pub fn ascii_fold_mark_ranges_test() {
+  [0x300, 0x36F, 0x1AB0, 0x1AFF, 0x1DC0, 0x1DFF, 0x20D0, 0x20FF, 0xFE20, 0xFE2F]
+  |> list.each(fn(code) {
+    let assert Ok(mark) = string.utf_codepoint(code)
+    let marked = "e" <> string.from_utf_codepoints([mark])
+    assert str.ascii_fold(marked) == "e"
+    assert str.ascii_fold_no_decompose(marked) == marked
+  })
 }

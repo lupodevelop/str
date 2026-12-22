@@ -17,9 +17,7 @@ import str/internal/translit
 ///   ascii_fold("Crème Brûlée") -> "Creme Brulee"
 ///
 pub fn ascii_fold(s: String) -> String {
-  s
-  |> translit.remove_combining_marks
-  |> translit.replace_characters
+  translit.fold(s, False)
 }
 
 /// Applies only the replacement table, preserving combining marks.
@@ -27,7 +25,7 @@ pub fn ascii_fold(s: String) -> String {
 ///   ascii_fold_no_decompose("café") -> "cafe"
 ///
 pub fn ascii_fold_no_decompose(s: String) -> String {
-  translit.replace_characters(s)
+  translit.fold(s, True)
 }
 
 /// ASCII folding with a custom normalizer, such as NFC or NFD from OTP.
@@ -38,7 +36,7 @@ pub fn ascii_fold_no_decompose(s: String) -> String {
 ///
 pub fn ascii_fold_with_normalizer(s: String, normalizer) -> String {
   s
-  |> translit.replace_characters
+  |> translit.fold(True)
   |> normalizer
   |> ascii_fold
 }
@@ -49,9 +47,9 @@ pub fn ascii_fold_no_decompose_with_normalizer(
   normalizer,
 ) -> String {
   s
-  |> translit.replace_characters
+  |> translit.fold(True)
   |> normalizer
-  |> translit.replace_characters
+  |> translit.fold(True)
 }
 
 fn is_ascii_digit(code: Int) -> Bool {
