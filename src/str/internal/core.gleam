@@ -411,7 +411,8 @@ pub fn unwrap(text: String, prefix: String, suffix: String) -> String {
 }
 
 /// Truncates text to max_len grapheme clusters with configurable options.
-/// If keep_whole_emoji is True, extends to include complete emoji sequences.
+/// If keep_whole_emoji is True, an emoji that falls in the space of the suffix
+/// is kept and the result can exceed max_len.
 ///
 ///   truncate_with_flag("Hello World", 8, "...", True) -> "Hello..."
 ///

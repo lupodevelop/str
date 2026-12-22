@@ -61,9 +61,8 @@ str.snake_to_pascal("snake_case")   // → "SnakeCase"
 
 ### Search Strategies (experimental)
 
-Automatic heuristic selection between KMP (long/repetitive patterns) and
-sliding window (short patterns, zero allocations). Configure thresholds in
-`str/config`.
+Automatic selection between KMP (long patterns, or medium ones on large texts)
+and sliding window (short patterns). The thresholds are in `str/config`.
 
 | Function | Description |
 |----------|-------------|
@@ -165,8 +164,8 @@ For pre-built KMP maps (hot loops), use `import str/advanced`. See
 | Function | Description |
 |----------|-------------|
 | `truncate(text, len, suffix)` | Truncate grapheme-aware |
-| `truncate_strict(text, len, suffix)` | Truncate — may split emoji |
-| `truncate_preserve(text, len, suffix)` | Truncate — keeps emoji whole |
+| `truncate_strict(text, len, suffix)` | Truncate — hard limit |
+| `truncate_preserve(text, len, suffix)` | Truncate — may exceed `len` to keep an emoji |
 | `ellipsis(text, len)` | Truncate with `…` |
 | `normalize_whitespace(text)` | Collapse to single spaces |
 | `strip(text, chars)` | Remove char set from ends |
@@ -174,7 +173,6 @@ For pre-built KMP maps (hot loops), use `import str/advanced`. See
 | `chomp(text)` | Remove trailing newline |
 | `surround(text, pre, suf)` | Add prefix and suffix |
 | `unwrap(text, pre, suf)` | Remove prefix and suffix |
-| `strip_affixes(text, pre, suf)` | Alias for `unwrap` (preferred) |
 | `reverse_words(text)` | Reverse word order |
 | `initials(text)` | Extract initials |
 

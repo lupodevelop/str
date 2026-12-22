@@ -149,6 +149,11 @@ pub fn chunk(text: String, size: Int) -> List(String) {
 
 /// Truncates text to max_len graphemes, adding suffix if truncated.
 ///
+/// Grapheme clusters are never split. When the first emoji of the text falls in
+/// the space taken by the suffix it is kept, so the result can be longer than
+/// `max_len` by up to the length of the suffix.
+/// Use `truncate_strict` for a hard limit.
+///
 /// ## Examples
 ///
 /// ```gleam
@@ -164,22 +169,24 @@ pub fn ellipsis(text: String, max_len: Int) -> String {
   core.ellipsis(text, max_len)
 }
 
-/// Truncates strictly at max_len, even if it breaks emoji sequences.
+/// Truncates to at most max_len graphemes, suffix included. Grapheme clusters
+/// are never split.
 pub fn truncate_strict(text: String, max_len: Int, suffix: String) -> String {
   core.truncate_strict(text, max_len, suffix)
 }
 
-/// Truncates preserving emoji sequences, may exceed max_len slightly.
+/// Same as `truncate`.
 pub fn truncate_preserve(text: String, max_len: Int, suffix: String) -> String {
   core.truncate_preserve(text, max_len, suffix)
 }
 
-/// Truncates to max_len with empty suffix.
+/// Same as `truncate`, with `"..."` as suffix.
 pub fn truncate_default(text: String, max_len: Int) -> String {
   core.truncate_default(text, max_len)
 }
 
-/// Truncates with emoji handling control.
+/// Same as `truncate` when `keep_whole_emoji` is True, as `truncate_strict`
+/// otherwise.
 pub fn truncate_with_flag(
   text: String,
   max_len: Int,
@@ -553,7 +560,7 @@ pub fn capitalize(text: String) -> String {
   core.capitalize(text)
 }
 
-/// Swaps case of all characters.
+/// Swaps case of ASCII letters.
 pub fn swapcase(text: String) -> String {
   core.swapcase(text)
 }
@@ -816,12 +823,13 @@ pub fn ascii_fold_no_decompose_with_normalizer(
 // CASE CONVERSION (from str/extra)
 // ============================================================================
 
-/// Converts text to snake_case.
+/// Converts text to snake_case. Words are split on characters that are not
+/// letters or digits, not on capitals: use `camel_to_snake` for identifiers.
 ///
 /// ## Examples
 ///
 /// ```gleam
-/// to_snake_case("HelloWorld")
+/// to_snake_case("Hello World")
 /// // -> "hello_world"
 /// ```
 pub fn to_snake_case(text: String) -> String {

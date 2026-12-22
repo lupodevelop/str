@@ -1253,3 +1253,10 @@ pub fn is_ascii_crlf_test() {
   assert str.is_ascii("\u{007F}")
   assert !str.is_ascii("\u{0080}")
 }
+
+pub fn truncate_emoji_in_suffix_space_test() {
+  let text = "abcdefg👋hijkl"
+  assert str.truncate(text, 8, "...") == "abcdefg👋..."
+  assert str.truncate_strict(text, 8, "...") == "abcde..."
+  assert str.truncate_default("Hello World", 8) == "Hello..."
+}
