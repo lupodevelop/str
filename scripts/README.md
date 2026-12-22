@@ -24,7 +24,9 @@ actual runtime performance on the target platform.
 Example invocation (from repository root):
 
 ```bash
-erl -noshell \
+gleam build
+erlc -o build scripts/bench_beam.erl
+erl -noshell -pa build \
   -pa build/dev/erlang/gleam_stdlib/ebin \
   -pa build/dev/erlang/str/ebin \
   -eval "bench_beam:run(), halt()."

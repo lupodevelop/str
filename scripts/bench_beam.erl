@@ -1,7 +1,9 @@
 %% Lightweight BEAM-native benchmark harness for `str` functions.
 %%
 %% Usage (from repo root):
-%%   erl -noshell \
+%%   gleam build
+%%   erlc -o build scripts/bench_beam.erl
+%%   erl -noshell -pa build \
 %%     -pa build/dev/erlang/gleam_stdlib/ebin \
 %%     -pa build/dev/erlang/str/ebin \
 %%     -eval "bench_beam:run(), halt()."
@@ -48,13 +50,13 @@ write_csv_header(File) ->
 
 measure_case(File, Name, Type, Text, Pat, Iter) ->
   %% Compute matches using sliding_search_all for consistency
-  MatchesList = catch 'str@core':sliding_search_all(Text, Pat),
+  MatchesList = catch 'str@internal@core':sliding_search_all(Text, Pat),
   Matches = case MatchesList of
     {'EXIT', _} -> -1;
     L -> length(L)
   end,
   %% Compute prefix table max border for the pattern (0 if failure)
-  Pi = case catch 'str@core':build_prefix_table(Pat) of
+  Pi = case catch 'str@internal@core':build_prefix_table(Pat) of
     {'EXIT', _} -> [];
     R -> R
   end,
@@ -62,12 +64,12 @@ measure_case(File, Name, Type, Text, Pat, Iter) ->
     [] -> 0;
     _ -> lists:max(Pi)
   end,
-  Iof = time_fun('str@core', index_of, [Text, Pat], Iter),
-  Iaof = time_fun('str@core', index_of_auto, [Text, Pat], Iter),
-  Kmp = time_fun('str@core', kmp_search_all, [Text, Pat], Iter),
-  Slide = time_fun('str@core', sliding_search_all, [Text, Pat], Iter),
-  Cnt = time_fun('str@core', count, [Text, Pat, true], Iter),
-  Ca = time_fun('str@core', count_auto, [Text, Pat, true], Iter),
+  Iof = time_fun('str@internal@core', index_of, [Text, Pat], Iter),
+  Iaof = time_fun('str@internal@core', index_of_auto, [Text, Pat], Iter),
+  Kmp = time_fun('str@internal@core', kmp_search_all, [Text, Pat], Iter),
+  Slide = time_fun('str@internal@core', sliding_search_all, [Text, Pat], Iter),
+  Cnt = time_fun('str@internal@core', count, [Text, Pat, true], Iter),
+  Ca = time_fun('str@internal@core', count_auto, [Text, Pat, true], Iter),
   io:format(File, "~s,~s,~p,~p,~p,~p,~p,~p,~p,~p,~p,~p,~p~n",
     [Name, Type, byte_size(Text), byte_size(Pat), MaxBorder, Matches, Iof, Iaof, Kmp, Slide, Cnt, Ca, Iter]).
 
