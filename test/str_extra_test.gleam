@@ -31,7 +31,7 @@ pub fn slugify_with_normalizer_token_limit_test() {
   assert slug == "uno-due"
 }
 
-pub fn camel_and_snake_tests() {
+pub fn camel_and_snake_test() {
   let s = "  multiple   separators__and--caps "
   let camel = str.to_camel_case(s)
   assert string.length(camel) > 0
