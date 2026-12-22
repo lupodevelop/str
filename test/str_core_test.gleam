@@ -1249,3 +1249,9 @@ pub fn center_right_bias_test() {
   // width=5, text="hi" (2), total_pad=3 → left=1, right=2
   assert str.center("hi", 5, " ") == " hi  "
 }
+
+pub fn is_ascii_crlf_test() {
+  assert str.is_ascii("a\r\nb")
+  assert str.is_ascii("\u{007F}")
+  assert !str.is_ascii("\u{0080}")
+}

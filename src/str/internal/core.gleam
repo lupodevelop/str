@@ -1745,16 +1745,8 @@ pub fn is_title_case(text: String) -> Bool {
 ///
 pub fn is_ascii(text: String) -> Bool {
   text
-  |> string.to_graphemes
-  |> list.all(fn(g) {
-    case string.to_utf_codepoints(g) {
-      [cp] -> {
-        let code = string.utf_codepoint_to_int(cp)
-        code >= 0x00 && code <= 0x7F
-      }
-      _ -> False
-    }
-  })
+  |> string.to_utf_codepoints
+  |> list.all(fn(cp) { string.utf_codepoint_to_int(cp) <= 0x7F })
 }
 
 /// Checks if text contains only printable ASCII characters (0x20-0x7E).
