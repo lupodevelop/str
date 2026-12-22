@@ -1885,132 +1885,52 @@ pub fn fill(
 }
 
 // ============================================================================
-// KMP SEARCH HELPERS (non-integrated)
-// ---------------------------------------------------------------------------
-// TODO: Integrate KMP into the critical functions `index_of`, `last_index_of`,
-// and `count` using a hybrid heuristic:
-// - Fast-path sliding-match for short patterns / common cases
-// - KMP for long patterns or pathological cases (benchmark-driven)
-// Implement benchmarks and regression tests first; perform the integration
-// in a separate PR and add feature flags/rollback and sanity checks for safety.
+// KMP SEARCH
 // ============================================================================
 
-/// Build KMP prefix table (also known as failure function) for a pattern
-/// given as a list of grapheme clusters.
-fn build_prefix_table_list(p: List(String)) -> List(Int) {
-  let m = list.length(p)
-  case m == 0 {
-    True -> []
-    False -> {
-      // Build a dict for O(1) access to pattern elements during prefix table build
-      let pattern_pairs = list_to_indexed_pairs(p)
-      let pmap = dict.from_list(pattern_pairs)
-      build_prefix_table_loop(pmap, 1, [0], 0)
+/// Builds the KMP prefix table of a pattern, along with the pattern and the
+/// table indexed by position.
+fn build_kmp_tables(
+  pattern: List(String),
+) -> #(List(Int), dict.Dict(Int, String), dict.Dict(Int, Int)) {
+  let pmap = dict.from_list(list_to_indexed_pairs(pattern))
+  case pattern {
+    [] -> #([], pmap, dict.new())
+    [_, ..rest] -> {
+      let #(table, pimap) =
+        build_prefix_table_loop(
+          rest,
+          pmap,
+          dict.from_list([#(0, 0)]),
+          1,
+          [0],
+          0,
+        )
+      #(table, pmap, pimap)
     }
   }
 }
 
 fn build_prefix_table_loop(
+  remaining: List(String),
   pmap: dict.Dict(Int, String),
-  q: Int,
+  pimap: dict.Dict(Int, Int),
+  index: Int,
   acc: List(Int),
-  k: Int,
-) -> List(Int) {
-  let m = dict.size(pmap)
-  case q >= m {
-    True -> list.reverse(acc)
-    False -> {
-      // current pattern element
-      let pq = case dict.get(pmap, q) {
-        Ok(v) -> v
-        Error(_) -> ""
-      }
-
-      // Use module-level fallback to avoid nested function definition
-      let k_new = case k == 0 {
-        True -> {
-          let p0 = case dict.get(pmap, 0) {
-            Ok(v) -> v
-            Error(_) -> ""
-          }
-          case pq == p0 {
-            True -> 1
-            False -> 0
-          }
-        }
-        False -> {
-          let cand = case dict.get(pmap, k) {
-            Ok(v) -> v
-            Error(_) -> ""
-          }
-          case cand == pq {
-            True -> k + 1
-            False -> build_prefix_fallback(pmap, acc, k, pq)
-          }
-        }
-      }
-
-      build_prefix_table_loop(pmap, q + 1, [k_new, ..acc], k_new)
-    }
-  }
-}
-
-fn build_prefix_fallback(
-  pmap: dict.Dict(Int, String),
-  acc_rev: List(Int),
-  k_inner: Int,
-  pq: String,
-) -> Int {
-  case k_inner == 0 {
-    True -> {
-      let p0 = case dict.get(pmap, 0) {
-        Ok(v) -> v
-        Error(_) -> ""
-      }
-      case p0 == pq {
-        True -> 1
-        False -> 0
-      }
-    }
-    False -> {
-      let pk = case dict.get(pmap, k_inner) {
-        Ok(v) -> v
-        Error(_) -> ""
-      }
-      case pk == pq {
-        True -> k_inner + 1
-        False -> {
-          // acc_rev is the prefix table in reversed order; compute prev = acc[k_inner - 1]
-          let len = list.length(acc_rev)
-          let idx = len - k_inner
-          let prev = case list.drop(acc_rev, idx) {
-            [v, ..] -> v
-            [] -> 0
-          }
-          build_prefix_fallback(pmap, acc_rev, prev, pq)
-        }
-      }
-    }
-  }
-}
-
-/// KMP search over lists: returns list of start indices (0-based) of matches
-/// in the text (both provided as grapheme lists). Returns [] if pattern is
-/// empty or not found.
-fn kmp_search_all_list(text: List(String), pattern: List(String)) -> List(Int) {
-  let m = list.length(pattern)
-
-  case m == 0 {
-    True -> []
-    False -> {
-      let pi = build_prefix_table_list(pattern)
-      // Build index->value maps for pattern and pi to allow O(1) lookups
-      let pattern_pairs = list_to_indexed_pairs(pattern)
-      let pi_pairs = list_to_indexed_pairs(pi)
-      let pmap = dict.from_list(pattern_pairs)
-      let pimap = dict.from_list(pi_pairs)
-      // Pass the remaining text list directly to avoid repeated list.drop
-      kmp_loop(pmap, pimap, text, 0, 0, [])
+  matched: Int,
+) -> #(List(Int), dict.Dict(Int, Int)) {
+  case remaining {
+    [] -> #(list.reverse(acc), pimap)
+    [grapheme, ..rest] -> {
+      let matched = kmp_fallback_j(pmap, pimap, grapheme, matched)
+      build_prefix_table_loop(
+        rest,
+        pmap,
+        dict.insert(pimap, index, matched),
+        index + 1,
+        [matched, ..acc],
+        matched,
+      )
     }
   }
 }
@@ -2117,13 +2037,14 @@ fn kmp_fallback_j(
   }
 }
 
-/// Public wrappers accepting `String` inputs for easier testing.
 pub fn build_prefix_table(pattern: String) -> List(Int) {
-  build_prefix_table_list(string.to_graphemes(pattern))
+  let #(table, _, _) = build_kmp_tables(string.to_graphemes(pattern))
+  table
 }
 
 pub fn kmp_search_all(text: String, pattern: String) -> List(Int) {
-  kmp_search_all_list(string.to_graphemes(text), string.to_graphemes(pattern))
+  let #(pmap, pimap) = build_kmp_maps(pattern)
+  kmp_search_all_with_maps(text, pmap, pimap)
 }
 
 /// Build KMP precomputed maps for a pattern to enable reuse across multiple
@@ -2133,12 +2054,7 @@ pub fn kmp_search_all(text: String, pattern: String) -> List(Int) {
 pub fn build_kmp_maps(
   pattern: String,
 ) -> #(dict.Dict(Int, String), dict.Dict(Int, Int)) {
-  let p = string.to_graphemes(pattern)
-  let pi = build_prefix_table_list(p)
-  let pattern_pairs = list_to_indexed_pairs(p)
-  let pi_pairs = list_to_indexed_pairs(pi)
-  let pmap = dict.from_list(pattern_pairs)
-  let pimap = dict.from_list(pi_pairs)
+  let #(_, pmap, pimap) = build_kmp_tables(string.to_graphemes(pattern))
   #(pmap, pimap)
 }
 
@@ -2149,19 +2065,9 @@ pub fn kmp_search_all_with_maps(
   pmap: dict.Dict(Int, String),
   pimap: dict.Dict(Int, Int),
 ) -> List(Int) {
-  kmp_search_all_list_with_maps(string.to_graphemes(text), pmap, pimap)
-}
-
-fn kmp_search_all_list_with_maps(
-  text: List(String),
-  pmap: dict.Dict(Int, String),
-  pimap: dict.Dict(Int, Int),
-) -> List(Int) {
-  let m = dict.size(pmap)
-
-  case m == 0 {
+  case dict.is_empty(pmap) {
     True -> []
-    False -> kmp_loop(pmap, pimap, text, 0, 0, [])
+    False -> kmp_loop(pmap, pimap, string.to_graphemes(text), 0, 0, [])
   }
 }
 
@@ -2202,26 +2108,6 @@ fn sliding_search_loop(
 
 pub fn sliding_index_of(text: String, pattern: String) -> Result(Int, Nil) {
   index_of(text, pattern)
-}
-
-// Early-exit KMP index_of: finds first occurrence and returns Ok(index),
-// or Error(Nil) if not found. Operates on grapheme lists.
-fn kmp_index_of_list(
-  text: List(String),
-  pattern: List(String),
-) -> Result(Int, Nil) {
-  let m = list.length(pattern)
-  case m == 0 {
-    True -> Error(Nil)
-    False -> {
-      let pi = build_prefix_table_list(pattern)
-      let pattern_pairs = list_to_indexed_pairs(pattern)
-      let pi_pairs = list_to_indexed_pairs(pi)
-      let pmap = dict.from_list(pattern_pairs)
-      let pimap = dict.from_list(pi_pairs)
-      kmp_index_loop(pmap, pimap, text, 0, 0)
-    }
-  }
 }
 
 fn kmp_index_loop(
@@ -2270,7 +2156,8 @@ fn kmp_index_loop(
 }
 
 pub fn kmp_index_of(text: String, pattern: String) -> Result(Int, Nil) {
-  kmp_index_of_list(string.to_graphemes(text), string.to_graphemes(pattern))
+  let #(pmap, pimap) = build_kmp_maps(pattern)
+  kmp_index_of_with_maps(text, pattern, pmap, pimap)
 }
 
 /// KMP index search using precomputed `pmap` and `pimap`. Useful for repeated
@@ -2281,24 +2168,9 @@ pub fn kmp_index_of_with_maps(
   pmap: dict.Dict(Int, String),
   pimap: dict.Dict(Int, Int),
 ) -> Result(Int, Nil) {
-  kmp_index_of_list_with_maps(
-    string.to_graphemes(text),
-    string.to_graphemes(pattern),
-    pmap,
-    pimap,
-  )
-}
-
-fn kmp_index_of_list_with_maps(
-  text: List(String),
-  pattern: List(String),
-  pmap: dict.Dict(Int, String),
-  pimap: dict.Dict(Int, Int),
-) -> Result(Int, Nil) {
-  let m = list.length(pattern)
-  case m == 0 {
-    True -> Error(Nil)
-    False -> kmp_index_loop(pmap, pimap, text, 0, 0)
+  case pattern {
+    "" -> Error(Nil)
+    _ -> kmp_index_loop(pmap, pimap, string.to_graphemes(text), 0, 0)
   }
 }
 
