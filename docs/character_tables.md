@@ -4,7 +4,7 @@ This document is the authoritative reference for the pragmatic transliteration m
 
 Scope and guarantees
 
-- These tables are intended to support common European Latin-script characters encountered in user-facing text (Western, Central and some Baltic languages).
+- These tables are intended to support common European Latin-script characters encountered in user-facing text (Western, Central and Baltic languages). Every letter from U+00C0 to U+017F is covered.
 - The mappings are pragmatic: they prioritise readability and predictability (e.g. `ß -> ss`, `Æ -> AE`) rather than linguistically perfect transliteration for every language.
 - This is NOT a comprehensive Unicode transliteration. Scripts such as Cyrillic, Greek, Arabic, Hebrew, Devanagari, East Asian CJK characters are out of scope for these tables and should be handled with dedicated libraries if needed.
 

@@ -265,3 +265,22 @@ pub fn ascii_fold_mark_ranges_test() {
     assert str.ascii_fold_no_decompose(marked) == marked
   })
 }
+
+pub fn ascii_fold_covers_european_latin_test() {
+  // U+00C0 to U+017F, without the multiplication and division signs
+  list.repeat(Nil, 0x180 - 0xC0)
+  |> list.index_map(fn(_, index) { 0xC0 + index })
+  |> list.filter(fn(code) { code != 0xD7 && code != 0xF7 })
+  |> list.each(fn(code) {
+    let assert Ok(letter) = string.utf_codepoint(code)
+    assert str.is_alpha(str.ascii_fold(string.from_utf_codepoints([letter])))
+  })
+}
+
+pub fn slugify_long_vowels_and_double_acute_test() {
+  assert str.slugify("Tōkyō") == "tokyo"
+  assert str.slugify("fűtő") == "futo"
+  assert str.slugify("Rīga ņem") == "riga-nem"
+  assert str.slugify("Ľubica") == "lubica"
+  assert str.slugify("STRAẞE") == "strasse"
+}
