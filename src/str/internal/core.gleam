@@ -82,7 +82,7 @@ fn truncate_with_emoji_inclusion(
   // If there's an emoji cluster within the first `max_len` clusters of the
   // original text but it's not included in `initial`, extend the kept
   // clusters to include up to that emoji to avoid splitting it.
-  let window = list.take(clusters, take + grapheme_len(suffix))
+  let window = list.take(clusters, take + string.length(suffix))
 
   let keep = case find_emoji_index(window) {
     Ok(idx) ->
@@ -204,19 +204,6 @@ fn repeat_str_loop(
   }
 }
 
-/// Internal helper returning the number of grapheme clusters in a string.
-///
-/// Centralizes the common pattern `string.to_graphemes(s) |> list.length` to
-/// avoid duplication and improve readability across the module.
-///
-/// NOTE: This is an internal helper (not `pub`) and is intended for
-/// use inside `str`'s implementation. External users should use the public
-/// `length/1` function. The helper's implementation may change without a
-/// semver-major bump.
-fn grapheme_len(s: String) -> Int {
-  string.to_graphemes(s) |> list.length
-}
-
 /// Returns what follows `prefix` in `graphemes`, or an error when `graphemes`
 /// does not start with it.
 fn after_prefix(
@@ -255,8 +242,7 @@ fn count_loop(
 ///   pad_left("hello", 3, "*") -> "hello"
 ///
 pub fn pad_left(text: String, width: Int, pad: String) -> String {
-  let clusters = string.to_graphemes(text)
-  let len = list.length(clusters)
+  let len = string.length(text)
   let pad_count = width - len
   case pad_count <= 0 {
     True -> text
@@ -271,8 +257,7 @@ pub fn pad_left(text: String, width: Int, pad: String) -> String {
 ///   pad_right("hello", 3, "*") -> "hello"
 ///
 pub fn pad_right(text: String, width: Int, pad: String) -> String {
-  let clusters = string.to_graphemes(text)
-  let len = list.length(clusters)
+  let len = string.length(text)
   let pad_count = width - len
   case pad_count <= 0 {
     True -> text
@@ -287,8 +272,7 @@ pub fn pad_right(text: String, width: Int, pad: String) -> String {
 ///   center("hi", 5, " ") -> " hi  "
 ///
 pub fn center(text: String, width: Int, pad: String) -> String {
-  let clusters = string.to_graphemes(text)
-  let len = list.length(clusters)
+  let len = string.length(text)
   let total_pad = width - len
   let left = total_pad / 2
   let right = total_pad - left
@@ -527,19 +511,12 @@ pub fn reverse(text: String) -> String {
 ///   take("hi", 10) -> "hi"
 ///
 pub fn take(text: String, n: Int) -> String {
-  case n <= 0 {
-    True -> ""
-    False ->
-      text
-      |> string.to_graphemes
-      |> list.take(n)
-      |> string.concat
-  }
+  string.slice(text, 0, n)
 }
 
 /// Returns the number of grapheme clusters in `text`.
 pub fn length(text: String) -> Int {
-  grapheme_len(text)
+  string.length(text)
 }
 
 /// Drops the first N grapheme clusters from text.
@@ -551,11 +528,7 @@ pub fn length(text: String) -> Int {
 pub fn drop(text: String, n: Int) -> String {
   case n <= 0 {
     True -> text
-    False ->
-      text
-      |> string.to_graphemes
-      |> list.drop(n)
-      |> string.concat
+    False -> string.slice(text, n, string.byte_size(text))
   }
 }
 
@@ -568,13 +541,7 @@ pub fn drop(text: String, n: Int) -> String {
 pub fn at(text: String, index: Int) -> Result(String, Nil) {
   case index < 0 {
     True -> Error(Nil)
-    False -> {
-      let clusters = string.to_graphemes(text)
-      case list.drop(clusters, index) {
-        [first, ..] -> Ok(first)
-        [] -> Error(Nil)
-      }
-    }
+    False -> string.first(string.slice(text, index, 1))
   }
 }
 
@@ -768,7 +735,7 @@ fn wrap_words(
   case remaining {
     [] -> acc
     [word, ..rest] -> {
-      let word_len = grapheme_len(word)
+      let word_len = string.length(word)
       case line_len == 0 {
         True ->
           // First word on line
@@ -956,7 +923,7 @@ pub fn rpartition(text: String, sep: String) -> #(String, String, String) {
   case last_index_of(text, sep) {
     Error(_) -> #("", "", text)
     Ok(idx) -> {
-      let sep_len = grapheme_len(sep)
+      let sep_len = string.length(sep)
       let before = take(text, idx)
       let after = drop(text, idx + sep_len)
       #(before, sep, after)
@@ -1152,7 +1119,7 @@ pub fn is_alphanumeric(text: String) -> Bool {
 ///
 pub fn remove_prefix(text: String, prefix: String) -> String {
   case starts_with(text, prefix) {
-    True -> drop(text, grapheme_len(prefix))
+    True -> drop(text, string.length(prefix))
     False -> text
   }
 }
@@ -1164,7 +1131,7 @@ pub fn remove_prefix(text: String, prefix: String) -> String {
 ///
 pub fn remove_suffix(text: String, suffix: String) -> String {
   case ends_with(text, suffix) {
-    True -> drop_right(text, grapheme_len(suffix))
+    True -> drop_right(text, string.length(suffix))
     False -> text
   }
 }
@@ -1557,7 +1524,7 @@ pub fn replace_last(text: String, old: String, new: String) -> String {
   case last_index_of(text, old) {
     Error(_) -> text
     Ok(idx) -> {
-      let old_len = grapheme_len(old)
+      let old_len = string.length(old)
       take(text, idx) <> new <> drop(text, idx + old_len)
     }
   }
@@ -1792,8 +1759,8 @@ pub fn escape_regex(text: String) -> String {
 ///   similarity("", "") -> 1.0
 ///
 pub fn similarity(a: String, b: String) -> Float {
-  let a_len = grapheme_len(a)
-  let b_len = grapheme_len(b)
+  let a_len = string.length(a)
+  let b_len = string.length(b)
   let max_len = case a_len > b_len {
     True -> a_len
     False -> b_len
@@ -2171,12 +2138,12 @@ pub type SearchStrategy {
 /// Prefers KMP for long patterns, and for medium ones when the text is large.
 /// The text is measured only when its length can change the answer.
 pub fn choose_search_strategy(text: String, pattern: String) -> SearchStrategy {
-  let pattern_len = grapheme_len(pattern)
+  let pattern_len = string.length(pattern)
   let prefers_kmp =
     pattern_len >= config.kmp_min_pattern_len()
     || {
       pattern_len >= config.kmp_large_text_min_pat()
-      && grapheme_len(text) >= config.kmp_large_text_threshold()
+      && string.length(text) >= config.kmp_large_text_threshold()
     }
   case prefers_kmp {
     True -> Kmp
