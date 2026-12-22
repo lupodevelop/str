@@ -136,3 +136,33 @@ pub fn prefix_table_reference_test() {
     })
   assert str.build_prefix_table(pattern) == borders
 }
+
+fn naive_split(text: String, separator: String, parts: Int) -> List(String) {
+  case parts > 1, naive_matches(text, separator) {
+    True, [index, ..] -> {
+      let clusters = string.to_graphemes(text)
+      let size = list.length(string.to_graphemes(separator))
+      let rest = string.concat(list.drop(clusters, index + size))
+      [
+        string.concat(list.take(clusters, index)),
+        ..naive_split(rest, separator, parts - 1)
+      ]
+    }
+    _, _ -> [text]
+  }
+}
+
+pub fn split_reference_test() {
+  let pieces = ["a", "\u{0301}", "\r", "\n", "👩", "\u{1F3FD}"]
+  use text <- list.each(texts(pieces, 3))
+  use separator <- list.each(texts(pieces, 2))
+  let halves = naive_split(text, separator, 2)
+  let #(partition, replaced) = case halves {
+    [before, after] -> #(#(before, separator, after), before <> "-" <> after)
+    _ -> #(#(text, "", ""), text)
+  }
+  assert str.partition(text, separator) == partition
+  assert str.replace_first(text, separator, "-") == replaced
+  assert str.splitn(text, separator, 2) == halves
+  assert str.splitn(text, separator, 4) == naive_split(text, separator, 4)
+}

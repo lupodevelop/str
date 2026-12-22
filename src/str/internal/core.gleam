@@ -9,6 +9,7 @@
 //// All functions operate at the grapheme level rather than codepoint or byte
 //// level, preventing visual corruption of composed characters.
 
+import gleam/bool
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -906,9 +907,37 @@ pub fn normalize_whitespace(text: String) -> String {
 ///   partition("hello", "-") -> #("hello", "", "")
 ///
 pub fn partition(text: String, sep: String) -> #(String, String, String) {
-  case string.split_once(text, sep) {
-    Ok(#(before, after)) -> #(before, sep, after)
-    Error(_) -> #(text, "", "")
+  case split_first(text, sep) {
+    [before, after] -> #(before, sep, after)
+    _ -> #(text, "", "")
+  }
+}
+
+/// Splits at the first separator found on grapheme boundaries. The result has
+/// two parts, or only the text when the separator is missing or empty.
+/// The whole text is segmented only when the first raw match turns out to be
+/// inside a grapheme.
+fn split_first(text: String, separator: String) -> List(String) {
+  use <- bool.guard(separator == "", [text])
+  case split_raw(text, separator) {
+    [before, after] -> {
+      let until_match = before <> separator
+      let around_match =
+        until_match <> { string.first(after) |> result.unwrap("") }
+      use <- bool.guard(
+        starts_with(around_match, before)
+          && starts_with(around_match, until_match),
+        [before, after],
+      )
+      case index_of(text, separator) {
+        Ok(index) -> [
+          take(text, index),
+          drop(text, index + string.length(separator)),
+        ]
+        Error(_) -> [text]
+      }
+    }
+    _ -> [text]
   }
 }
 
@@ -956,10 +985,10 @@ fn splitn_loop(
   case remaining <= 1 {
     True -> list.reverse([text, ..acc])
     False ->
-      case string.split_once(text, sep) {
-        Error(_) -> list.reverse([text, ..acc])
-        Ok(#(before, after)) ->
+      case split_first(text, sep) {
+        [before, after] ->
           splitn_loop(after, sep, remaining - 1, [before, ..acc])
+        _ -> list.reverse([text, ..acc])
       }
   }
 }
@@ -1348,12 +1377,15 @@ fn may_contain(text: String, needle: String) -> Bool {
   needle != "" && split_raw(text, needle) != [text]
 }
 
-/// Splits without looking at grapheme boundaries. On Erlang the functions of
-/// `gleam/string` do look at them, and can miss a needle that ends with a
-/// zero-width joiner.
+/// Splits at the first match without looking at grapheme boundaries. On Erlang
+/// the functions of `gleam/string` do look at some of them, and can miss a
+/// needle that ends with a zero-width joiner.
 @external(erlang, "binary", "split")
 fn split_raw(text: String, separator: String) -> List(String) {
-  string.split(text, separator)
+  case string.split_once(text, separator) {
+    Ok(#(before, after)) -> [before, after]
+    Error(_) -> [text]
+  }
 }
 
 fn index_of_loop(
@@ -1473,9 +1505,9 @@ pub fn is_empty(text: String) -> Bool {
 ///   replace_first("test", "x", "y") -> "test"
 ///
 pub fn replace_first(text: String, old: String, new: String) -> String {
-  case string.split_once(text, old) {
-    Ok(#(before, after)) -> before <> new <> after
-    Error(_) -> text
+  case split_first(text, old) {
+    [before, after] -> before <> new <> after
+    _ -> text
   }
 }
 
