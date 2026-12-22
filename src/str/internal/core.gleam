@@ -12,6 +12,7 @@
 import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/result
 import gleam/string
 import gleam/string_tree
 import houdini
@@ -1504,17 +1505,8 @@ pub fn contains(text: String, needle: String) -> Bool {
 ///   starts_with("hello", "") -> True
 ///   starts_with("hi", "hello") -> False
 pub fn starts_with(text: String, prefix: String) -> Bool {
-  let t = string.to_graphemes(text)
-  let p = string.to_graphemes(prefix)
-  let p_len = list.length(p)
-  case p_len == 0 {
-    True -> True
-    False ->
-      case list.length(t) < p_len {
-        True -> False
-        False -> list.take(t, p_len) == p
-      }
-  }
+  string.starts_with(text, prefix)
+  && string.slice(text, 0, string.length(prefix)) == prefix
 }
 
 /// Returns True if `text` ends with `suffix` on grapheme boundaries.
@@ -1523,18 +1515,11 @@ pub fn starts_with(text: String, prefix: String) -> Bool {
 ///   ends_with("hello", "") -> True
 ///   ends_with("hi", "hello") -> False
 pub fn ends_with(text: String, suffix: String) -> Bool {
-  let t = string.to_graphemes(text)
-  let s = string.to_graphemes(suffix)
-  let s_len = list.length(s)
-  let t_len = list.length(t)
-  case s_len == 0 {
-    True -> True
-    False ->
-      case s_len > t_len {
-        True -> False
-        False -> list.take(list.drop(t, t_len - s_len), s_len) == s
-      }
-  }
+  string.ends_with(text, suffix)
+  && result.is_ok(after_prefix(
+    list.reverse(string.to_graphemes(text)),
+    list.reverse(string.to_graphemes(suffix)),
+  ))
 }
 
 /// Returns True if `text` is an empty string.
