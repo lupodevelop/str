@@ -218,6 +218,6 @@ str.slugify_opts("Hello World", -1, "_", False)  // → "hello_world"
 ```
 
 `slugify_opts` parameters:
-- `max_len` — max tokens. `-1` = no limit.
+- `max_len` — max tokens. `0` or less = no limit.
 - `sep` — separator string.
 - `preserve_unicode` — `True` keeps non-ASCII chars instead of folding.

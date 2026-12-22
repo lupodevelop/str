@@ -231,3 +231,17 @@ pub fn to_title_case_with_accents_test() {
 pub fn to_title_case_with_separators_test() {
   assert str.to_title_case("hello-world_test") == "Hello World Test"
 }
+
+pub fn slugify_multi_grapheme_separator_test() {
+  assert str.slugify_opts("  Hello World! ", -1, "--", False) == "hello--world"
+  assert str.slugify_opts("!a b c!", 2, "--", False) == "a--b"
+  assert str.slugify_opts("Héllo Wörld ", -1, "--", True) == "héllo--wörld"
+  assert str.slugify_opts_with_normalizer("a b!", -1, "--", False, fn(x) { x })
+    == "a--b"
+}
+
+pub fn slugify_without_limit_test() {
+  assert str.slugify_opts("one two", 0, "-", False) == "one-two"
+  assert str.slugify_opts("one two", -1, "-", False) == "one-two"
+  assert str.slugify_opts("one two", 1, "-", False) == "one"
+}

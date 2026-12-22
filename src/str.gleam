@@ -725,8 +725,8 @@ pub fn slugify_with_normalizer(text: String, normalizer) -> String {
 
 /// Creates slug with detailed options.
 ///
-/// - `max_len`: maximum number of tokens (words) to include. Pass `-1` for
-///   no limit. Pass `0` to produce an empty string.
+/// - `max_len`: maximum number of tokens (words) to include. `0` or a negative
+///   number means no limit.
 /// - `sep`: separator between tokens (default `"-"` in `slugify`).
 /// - `preserve_unicode`: when `True`, keeps non-ASCII characters instead of
 ///   folding them to ASCII equivalents.

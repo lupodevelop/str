@@ -143,22 +143,6 @@ pub fn ascii_fold_no_decompose_with_normalizer(
   })
 }
 
-// Simple helpers used by slugify
-fn trim_leading_sep(gs: List(String), sep: String) -> List(String) {
-  case gs {
-    [] -> []
-    [first, ..rest] ->
-      case first == sep {
-        True -> trim_leading_sep(rest, sep)
-        False -> gs
-      }
-  }
-}
-
-fn trim_surrounding_sep(gs: List(String), sep: String) -> List(String) {
-  list.reverse(trim_leading_sep(list.reverse(trim_leading_sep(gs, sep)), sep))
-}
-
 fn is_ascii_digit(code: Int) -> Bool {
   code >= 0x30 && code <= 0x39
 }
@@ -204,7 +188,7 @@ pub fn to_kebab_case(s: String) -> String {
 }
 
 /// Creates a slug with configurable options.
-/// max_len limits tokens (-1 for unlimited), sep is the separator,
+/// max_len limits tokens (0 or less for unlimited), sep is the separator,
 /// preserve_unicode keeps Unicode chars if True.
 ///
 ///   slugify_opts("one two three", 2, "-", False) -> "one-two"
@@ -217,53 +201,53 @@ pub fn slugify_opts(
   preserve_unicode: Bool,
 ) -> String {
   let base = case preserve_unicode {
-    True -> string.lowercase(s)
-    False -> ascii_fold(s) |> string.lowercase
+    True -> s
+    False -> ascii_fold(s)
   }
-  let clusters = string.to_graphemes(base)
+  build_slug(string.lowercase(base), max_len, sep, preserve_unicode)
+}
 
-  let raw =
-    list.fold(clusters, "", fn(acc, g) {
-      case preserve_unicode {
-        True ->
-          case string.trim(g) == "" {
-            True ->
-              case acc == "" || string.ends_with(acc, sep) {
-                True -> acc
-                False -> acc <> sep
-              }
-            False -> acc <> g
-          }
+/// Joins the tokens of an already folded and lowercased text. Tokens are split
+/// on whitespace when Unicode is preserved, on anything that is not an ASCII
+/// letter or digit otherwise.
+fn build_slug(
+  base: String,
+  max_len: Int,
+  sep: String,
+  preserve_unicode: Bool,
+) -> String {
+  let is_kept = case preserve_unicode {
+    True -> fn(g) { string.trim(g) != "" }
+    False -> is_alnum_grapheme
+  }
+
+  let tokens =
+    string.to_graphemes(base)
+    |> list.fold("", fn(acc, g) {
+      case is_kept(g) {
+        True -> acc <> g
         False ->
-          case is_alnum_grapheme(g) {
-            True -> acc <> g
-            False ->
-              case acc == "" || string.ends_with(acc, sep) {
-                True -> acc
-                False -> acc <> sep
-              }
+          case acc == "" || string.ends_with(acc, sep) {
+            True -> acc
+            False -> acc <> sep
           }
       }
     })
+    |> string.split(sep)
+    |> drop_empty
+    |> list.reverse
+    |> drop_empty
+    |> list.reverse
 
-  let trimmed = trim_surrounding_sep(string.to_graphemes(raw), sep)
-
-  let joined = list.fold(trimmed, "", fn(acc, c) { acc <> c })
-
-  let tokens = string.split(joined, sep)
-  let taken = case max_len > 0 {
+  case max_len > 0 {
     True -> list.take(tokens, max_len)
     False -> tokens
   }
-  let result =
-    list.fold(taken, "", fn(acc, t) {
-      case acc == "" {
-        True -> acc <> t
-        False -> acc <> sep <> t
-      }
-    })
+  |> string.join(sep)
+}
 
-  result
+fn drop_empty(tokens: List(String)) -> List(String) {
+  list.drop_while(tokens, string.is_empty)
 }
 
 /// Creates a slug with full options and custom normalizer.
@@ -278,53 +262,10 @@ pub fn slugify_opts_with_normalizer(
   normalizer,
 ) -> String {
   let base = case preserve_unicode {
-    True -> string.lowercase(s)
-    False -> ascii_fold_with_normalizer(s, normalizer) |> string.lowercase
+    True -> s
+    False -> ascii_fold_with_normalizer(s, normalizer)
   }
-
-  let clusters = string.to_graphemes(base)
-
-  let raw =
-    list.fold(clusters, "", fn(acc, g) {
-      case preserve_unicode {
-        True ->
-          case string.trim(g) == "" {
-            True ->
-              case acc == "" || string.ends_with(acc, sep) {
-                True -> acc
-                False -> acc <> sep
-              }
-            False -> acc <> g
-          }
-        False ->
-          case is_alnum_grapheme(g) {
-            True -> acc <> g
-            False ->
-              case acc == "" || string.ends_with(acc, sep) {
-                True -> acc
-                False -> acc <> sep
-              }
-          }
-      }
-    })
-
-  let trimmed = trim_surrounding_sep(string.to_graphemes(raw), sep)
-  let joined = list.fold(trimmed, "", fn(acc, c) { acc <> c })
-
-  let tokens = string.split(joined, sep)
-  let taken = case max_len > 0 {
-    True -> list.take(tokens, max_len)
-    False -> tokens
-  }
-  let result =
-    list.fold(taken, "", fn(acc, t) {
-      case acc == "" {
-        True -> acc <> t
-        False -> acc <> sep <> t
-      }
-    })
-
-  result
+  build_slug(string.lowercase(base), max_len, sep, preserve_unicode)
 }
 
 /// Converts text to snake_case (lowercase with underscores).
