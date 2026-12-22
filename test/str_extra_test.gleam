@@ -284,3 +284,13 @@ pub fn slugify_long_vowels_and_double_acute_test() {
   assert str.slugify("Ľubica") == "lubica"
   assert str.slugify("STRAẞE") == "strasse"
 }
+
+pub fn normalizer_receives_combining_marks_test() {
+  let mark_to_letter = string.replace(_, "e\u{0301}", "x")
+  assert str.ascii_fold_with_normalizer("e\u{0301}", mark_to_letter) == "x"
+  assert str.ascii_fold_no_decompose_with_normalizer(
+      "e\u{0301}",
+      mark_to_letter,
+    )
+    == "x"
+}
