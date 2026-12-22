@@ -1,4 +1,4 @@
-import gleam/int
+import gleam/string
 import str
 
 pub fn choose_strategy_small_random_test() {
@@ -31,7 +31,7 @@ pub fn choose_strategy_empty_pattern_test() {
 }
 
 fn repeat(s: String, n: Int) -> String {
-  int.range(from: 1, to: n + 1, with: "", run: fn(acc, _) { acc <> s })
+  string.repeat(s, n)
 }
 
 pub fn choose_strategy_thresholds_test() {
