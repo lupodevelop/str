@@ -103,7 +103,10 @@ fn find_emoji_index(clusters: List(String)) -> Result(Int, Nil) {
   find_emoji_index_loop(clusters, 0)
 }
 
-fn find_emoji_index_loop(clusters: List(String), index: Int) -> Result(Int, Nil) {
+fn find_emoji_index_loop(
+  clusters: List(String),
+  index: Int,
+) -> Result(Int, Nil) {
   case clusters {
     [] -> Error(Nil)
     [first, ..rest] ->
@@ -666,7 +669,11 @@ pub fn chunk(text: String, size: Int) -> List(String) {
   }
 }
 
-fn chunk_loop(chars: List(String), size: Int, acc: List(String)) -> List(String) {
+fn chunk_loop(
+  chars: List(String),
+  size: Int,
+  acc: List(String),
+) -> List(String) {
   case chars {
     [] -> list.reverse(acc)
     _ -> {
@@ -850,7 +857,10 @@ fn strip_leading(chars: List(String), to_remove: List(String)) -> List(String) {
   }
 }
 
-fn strip_trailing(chars: List(String), to_remove: List(String)) -> List(String) {
+fn strip_trailing(
+  chars: List(String),
+  to_remove: List(String),
+) -> List(String) {
   chars
   |> list.reverse
   |> strip_leading(to_remove)
@@ -1338,7 +1348,12 @@ pub fn distance(a: String, b: String) -> Int {
 
 /// Levenshtein distance using dynamic programming.
 /// Uses a single row for space efficiency.
-fn levenshtein(a: List(String), b: List(String), _a_len: Int, b_len: Int) -> Int {
+fn levenshtein(
+  a: List(String),
+  b: List(String),
+  _a_len: Int,
+  b_len: Int,
+) -> Int {
   // Initialize first row: [0, 1, 2, ..., b_len]
   let initial_row =
     int.range(from: 0, to: b_len + 1, with: [], run: list.prepend)

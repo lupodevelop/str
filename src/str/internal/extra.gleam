@@ -120,7 +120,10 @@ pub fn ascii_fold_with_normalizer(s: String, normalizer) -> String {
 /// 2. Apply custom normalizer (may produce new precomposed chars)
 /// 3. Apply replacement table again (catch newly composed chars)
 ///
-pub fn ascii_fold_no_decompose_with_normalizer(s: String, normalizer) -> String {
+pub fn ascii_fold_no_decompose_with_normalizer(
+  s: String,
+  normalizer,
+) -> String {
   let reps = translit.replacements()
 
   // First pass: handle precomposed characters in the input

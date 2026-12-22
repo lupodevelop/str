@@ -311,7 +311,11 @@ pub fn count(haystack: String, needle: String, overlapping: Bool) -> Int {
 
 /// Simple (direct) count algorithm — stable, straightforward implementation.
 /// Use `count_auto` for heuristic/optimized selection.
-pub fn count_simple(haystack: String, needle: String, overlapping: Bool) -> Int {
+pub fn count_simple(
+  haystack: String,
+  needle: String,
+  overlapping: Bool,
+) -> Int {
   core.count(haystack, needle, overlapping)
 }
 
