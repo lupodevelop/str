@@ -281,14 +281,14 @@ fn camel_to_snake_loop(
     [] -> acc
     [c, ..rest] -> {
       let c_is_upper = is_upper_char(c)
-      let prev_is_lower = is_lower_char(prev_char)
+      let after_word = is_alnum_grapheme(prev_char)
       let next_is_lower = case rest {
         [n, ..] -> is_lower_char(n)
         [] -> False
       }
 
       let insert_underscore =
-        { prev_is_lower && c_is_upper }
+        { after_word && c_is_upper }
         || { is_upper_char(prev_char) && c_is_upper && next_is_lower }
 
       let new_acc = case
@@ -306,6 +306,7 @@ fn camel_to_snake_loop(
 ///
 ///   camel_to_snake("camelCase") -> "camel_case"
 ///   camel_to_snake("XMLHttpRequest") -> "xml_http_request"
+///   camel_to_snake("user2Name") -> "user2_name"
 ///
 pub fn camel_to_snake(s: String) -> String {
   camel_to_snake_loop(string.to_graphemes(s), "", "")

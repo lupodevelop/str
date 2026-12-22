@@ -33,3 +33,10 @@ pub fn snake_to_pascal_test() {
   str.snake_to_pascal("snake_case_name") |> should.equal("SnakeCaseName")
   str.snake_to_pascal("simple") |> should.equal("Simple")
 }
+
+pub fn camel_to_snake_digits_test() {
+  str.camel_to_snake("user2Name") |> should.equal("user2_name")
+  str.camel_to_snake("MD5Hash") |> should.equal("md5_hash")
+  str.camel_to_snake("user2ID") |> should.equal("user2_id")
+  str.camel_to_snake("level42") |> should.equal("level42")
+}
