@@ -36,3 +36,13 @@ This will write a CSV file under `scripts/bench_results/` with timing
 results for several scenarios (repetitive, random, emoji). The script is
 `scripts/bench_beam.erl` and does not modify the repository source; it
 only reads the compiled `.beam` files.
+
+Mutation testing
+----------------
+
+`mutate.py` changes one operator at a time in the sources and reports the
+changes that no test notices.
+
+```bash
+python3 scripts/mutate.py --since main
+```
