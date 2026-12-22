@@ -1271,90 +1271,54 @@ pub fn initials(text: String) -> String {
 ///   distance("", "abc") -> 3
 ///
 pub fn distance(a: String, b: String) -> Int {
-  let a_chars = string.to_graphemes(a)
-  let b_chars = string.to_graphemes(b)
-  let a_len = list.length(a_chars)
-  let b_len = list.length(b_chars)
-
-  case a_len == 0 {
-    True -> b_len
-    False ->
-      case b_len == 0 {
-        True -> a_len
-        False -> levenshtein(a_chars, b_chars, a_len, b_len)
-      }
-  }
+  let #(a, b) =
+    drop_common_prefix(string.to_graphemes(a), string.to_graphemes(b))
+  let #(a, b) = drop_common_prefix(list.reverse(a), list.reverse(b))
+  let first_row = list.index_map(["", ..b], fn(_, index) { index })
+  levenshtein(a, b, first_row)
 }
 
-/// Levenshtein distance using dynamic programming.
-/// Uses a single row for space efficiency.
-fn levenshtein(
+/// Equal graphemes at the ends of both strings never change the distance.
+fn drop_common_prefix(
   a: List(String),
   b: List(String),
-  _a_len: Int,
-  b_len: Int,
-) -> Int {
-  // Initialize first row: [0, 1, 2, ..., b_len]
-  let initial_row =
-    int.range(from: 0, to: b_len + 1, with: [], run: list.prepend)
-    |> list.reverse
-
-  // Process each character of a
-  let final_row =
-    list.index_fold(a, initial_row, fn(prev_row, a_char, i) {
-      compute_row(b, a_char, i + 1, prev_row)
-    })
-
-  // Result is the last element
-  case list.last(final_row) {
-    Ok(result) -> result
-    Error(_) -> 0
+) -> #(List(String), List(String)) {
+  case a, b {
+    [x, ..a], [y, ..b] if x == y -> drop_common_prefix(a, b)
+    _, _ -> #(a, b)
   }
 }
 
-fn compute_row(
-  b: List(String),
-  a_char: String,
-  i: Int,
-  prev_row: List(Int),
-) -> List(Int) {
-  // First element of new row is i (distance from empty string)
-  let initial = #([i], i, prev_row)
-
-  let result =
-    list.index_fold(b, initial, fn(state, b_char, _j) {
-      let #(new_row, prev_val, prev_row_remaining) = state
-      let above = case prev_row_remaining {
-        [first, ..rest] -> #(first, rest)
-        [] -> #(0, [])
-      }
-      let #(diag, rest) = above
-      let left = case rest {
-        [first, ..] -> first
-        [] -> 0
-      }
-
-      let cost = case a_char == b_char {
-        True -> 0
-        False -> 1
-      }
-
-      let min_val = min3(left + 1, prev_val + 1, diag + cost)
-      #([min_val, ..new_row], min_val, rest)
-    })
-
-  let #(new_row, _, _) = result
-  list.reverse(new_row)
+/// Computes one row of the distance matrix for each grapheme of `a`. The last
+/// cell of the last row is the distance.
+fn levenshtein(a: List(String), b: List(String), row: List(Int)) -> Int {
+  case a, row {
+    [char, ..rest], [corner, ..above] -> {
+      let left = corner + 1
+      levenshtein(rest, b, next_row(b, char, above, corner, left, [left]))
+    }
+    _, _ -> list.last(row) |> result.unwrap(0)
+  }
 }
 
-fn min3(a: Int, b: Int, c: Int) -> Int {
-  case a <= b && a <= c {
-    True -> a
-    False ->
-      case b <= c {
-        True -> b
-        False -> c
+fn next_row(
+  b: List(String),
+  char: String,
+  above: List(Int),
+  diagonal: Int,
+  left: Int,
+  acc: List(Int),
+) -> List(Int) {
+  case b, above {
+    [other, ..b], [up, ..above] -> {
+      let substitution = case other == char {
+        True -> diagonal
+        False -> diagonal + 1
       }
+      let cell = int.min(substitution, int.min(up, left) + 1)
+      next_row(b, char, above, up, cell, [cell, ..acc])
+    }
+    _, _ -> list.reverse(acc)
   }
 }
 
