@@ -1,5 +1,5 @@
-import gleam/int
 import gleam/list
+import gleam/string
 import str
 import str/internal/core
 
@@ -32,5 +32,5 @@ pub fn count_strategy_kmp_test() {
 }
 
 fn repeat(s: String, n: Int) -> String {
-  int.range(from: 1, to: n + 1, with: "", run: fn(acc, _) { acc <> s })
+  string.repeat(s, n)
 }

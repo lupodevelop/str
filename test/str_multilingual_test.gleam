@@ -1,7 +1,6 @@
 import gleam/list
 import gleam/string
 import str
-import str/internal/decompose
 
 // French examples
 pub fn french_fold_and_slug_test() {
@@ -16,7 +15,7 @@ pub fn polish_fold_and_decomposed_test() {
   let s = "Gdańsk Łódź Żółć"
   assert str.ascii_fold(s) == "Gdansk Lodz Zolc"
 
-  let dec = decompose.decompose_latin("Łódź")
+  let dec = "Ło\u{0301}dz\u{0301}"
   assert str.ascii_fold(dec) == "Lodz"
 }
 
@@ -59,6 +58,6 @@ pub fn complex_mixed_test() {
   assert string.contains(folded, "Angstrom")
 
   // decomposed sequence for Å
-  let dec = decompose.decompose_latin("Ångström")
+  let dec = "A\u{030A}ngstro\u{0308}m"
   assert str.ascii_fold(dec) == "Angstrom"
 }

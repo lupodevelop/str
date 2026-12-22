@@ -9,9 +9,11 @@
 //// All functions operate at the grapheme level rather than codepoint or byte
 //// level, preventing visual corruption of composed characters.
 
+import gleam/bool
 import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/result
 import gleam/string
 import gleam/string_tree
 import houdini
@@ -81,7 +83,7 @@ fn truncate_with_emoji_inclusion(
   // If there's an emoji cluster within the first `max_len` clusters of the
   // original text but it's not included in `initial`, extend the kept
   // clusters to include up to that emoji to avoid splitting it.
-  let window = list.take(clusters, take + grapheme_len(suffix))
+  let window = list.take(clusters, take + string.length(suffix))
 
   let keep = case find_emoji_index(window) {
     Ok(idx) ->
@@ -103,7 +105,10 @@ fn find_emoji_index(clusters: List(String)) -> Result(Int, Nil) {
   find_emoji_index_loop(clusters, 0)
 }
 
-fn find_emoji_index_loop(clusters: List(String), index: Int) -> Result(Int, Nil) {
+fn find_emoji_index_loop(
+  clusters: List(String),
+  index: Int,
+) -> Result(Int, Nil) {
   case clusters {
     [] -> Error(Nil)
     [first, ..rest] ->
@@ -200,75 +205,33 @@ fn repeat_str_loop(
   }
 }
 
-/// Internal helper returning the number of grapheme clusters in a string.
-///
-/// Centralizes the common pattern `string.to_graphemes(s) |> list.length` to
-/// avoid duplication and improve readability across the module.
-///
-/// NOTE: This is an internal helper (not `pub`) and is intended for
-/// use inside `str`'s implementation. External users should use the public
-/// `length/1` function. The helper's implementation may change without a
-/// semver-major bump.
-fn grapheme_len(s: String) -> Int {
-  string.to_graphemes(s) |> list.length
+/// Returns what follows `prefix` in `graphemes`, or an error when `graphemes`
+/// does not start with it.
+fn after_prefix(
+  graphemes: List(String),
+  prefix: List(String),
+) -> Result(List(String), Nil) {
+  case prefix, graphemes {
+    [], _ -> Ok(graphemes)
+    [wanted, ..prefix], [first, ..rest] if wanted == first ->
+      after_prefix(rest, prefix)
+    _, _ -> Error(Nil)
+  }
 }
 
-/// Internal loop for counting substring occurrences.
-///
-/// Implements both overlapping and non-overlapping count logic using
-/// grapheme cluster comparison.
 fn count_loop(
-  hs: List(String),
-  nd: List(String),
-  nd_len: Int,
+  haystack: List(String),
+  needle: List(String),
   overlapping: Bool,
   acc: Int,
 ) -> Int {
-  count_loop_with_len(hs, list.length(hs), nd, nd_len, overlapping, acc)
-}
-
-fn count_loop_with_len(
-  hs: List(String),
-  hs_len: Int,
-  nd: List(String),
-  nd_len: Int,
-  overlapping: Bool,
-  acc: Int,
-) -> Int {
-  case hs_len < nd_len {
-    True -> acc
-    False ->
-      case list.take(hs, nd_len) == nd {
-        True ->
-          case overlapping {
-            True ->
-              count_loop_with_len(
-                list.drop(hs, 1),
-                hs_len - 1,
-                nd,
-                nd_len,
-                overlapping,
-                acc + 1,
-              )
-            False ->
-              count_loop_with_len(
-                list.drop(hs, nd_len),
-                hs_len - nd_len,
-                nd,
-                nd_len,
-                overlapping,
-                acc + 1,
-              )
-          }
-        False ->
-          count_loop_with_len(
-            list.drop(hs, 1),
-            hs_len - 1,
-            nd,
-            nd_len,
-            overlapping,
-            acc,
-          )
+  case haystack {
+    [] -> acc
+    [_, ..rest] ->
+      case after_prefix(haystack, needle) {
+        Error(_) -> count_loop(rest, needle, overlapping, acc)
+        Ok(_) if overlapping -> count_loop(rest, needle, overlapping, acc + 1)
+        Ok(after) -> count_loop(after, needle, overlapping, acc + 1)
       }
   }
 }
@@ -280,8 +243,7 @@ fn count_loop_with_len(
 ///   pad_left("hello", 3, "*") -> "hello"
 ///
 pub fn pad_left(text: String, width: Int, pad: String) -> String {
-  let clusters = string.to_graphemes(text)
-  let len = list.length(clusters)
+  let len = string.length(text)
   let pad_count = width - len
   case pad_count <= 0 {
     True -> text
@@ -296,8 +258,7 @@ pub fn pad_left(text: String, width: Int, pad: String) -> String {
 ///   pad_right("hello", 3, "*") -> "hello"
 ///
 pub fn pad_right(text: String, width: Int, pad: String) -> String {
-  let clusters = string.to_graphemes(text)
-  let len = list.length(clusters)
+  let len = string.length(text)
   let pad_count = width - len
   case pad_count <= 0 {
     True -> text
@@ -312,8 +273,7 @@ pub fn pad_right(text: String, width: Int, pad: String) -> String {
 ///   center("hi", 5, " ") -> " hi  "
 ///
 pub fn center(text: String, width: Int, pad: String) -> String {
-  let clusters = string.to_graphemes(text)
-  let len = list.length(clusters)
+  let len = string.length(text)
   let total_pad = width - len
   let left = total_pad / 2
   let right = total_pad - left
@@ -331,14 +291,15 @@ pub fn center(text: String, width: Int, pad: String) -> String {
 ///   count("hello", "", False) -> 0
 ///
 pub fn count(haystack: String, needle: String, overlapping: Bool) -> Int {
-  let hs = string.to_graphemes(haystack)
-  let nd = string.to_graphemes(needle)
-  let nd_len = list.length(nd)
-
-  // Edge cases: empty needle -> 0
-  case nd_len == 0 {
-    True -> 0
-    False -> count_loop(hs, nd, nd_len, overlapping, 0)
+  case may_contain(haystack, needle) {
+    False -> 0
+    True ->
+      count_loop(
+        string.to_graphemes(haystack),
+        string.to_graphemes(needle),
+        overlapping,
+        0,
+      )
   }
 }
 
@@ -451,7 +412,8 @@ pub fn unwrap(text: String, prefix: String, suffix: String) -> String {
 }
 
 /// Truncates text to max_len grapheme clusters with configurable options.
-/// If keep_whole_emoji is True, extends to include complete emoji sequences.
+/// If keep_whole_emoji is True, an emoji that falls in the space of the suffix
+/// is kept and the result can exceed max_len.
 ///
 ///   truncate_with_flag("Hello World", 8, "...", True) -> "Hello..."
 ///
@@ -551,19 +513,12 @@ pub fn reverse(text: String) -> String {
 ///   take("hi", 10) -> "hi"
 ///
 pub fn take(text: String, n: Int) -> String {
-  case n <= 0 {
-    True -> ""
-    False ->
-      text
-      |> string.to_graphemes
-      |> list.take(n)
-      |> string.concat
-  }
+  string.slice(text, 0, n)
 }
 
 /// Returns the number of grapheme clusters in `text`.
 pub fn length(text: String) -> Int {
-  grapheme_len(text)
+  string.length(text)
 }
 
 /// Drops the first N grapheme clusters from text.
@@ -575,11 +530,7 @@ pub fn length(text: String) -> Int {
 pub fn drop(text: String, n: Int) -> String {
   case n <= 0 {
     True -> text
-    False ->
-      text
-      |> string.to_graphemes
-      |> list.drop(n)
-      |> string.concat
+    False -> string.slice(text, n, string.byte_size(text))
   }
 }
 
@@ -592,13 +543,7 @@ pub fn drop(text: String, n: Int) -> String {
 pub fn at(text: String, index: Int) -> Result(String, Nil) {
   case index < 0 {
     True -> Error(Nil)
-    False -> {
-      let clusters = string.to_graphemes(text)
-      case list.drop(clusters, index) {
-        [first, ..] -> Ok(first)
-        [] -> Error(Nil)
-      }
-    }
+    False -> string.first(string.slice(text, index, 1))
   }
 }
 
@@ -666,7 +611,11 @@ pub fn chunk(text: String, size: Int) -> List(String) {
   }
 }
 
-fn chunk_loop(chars: List(String), size: Int, acc: List(String)) -> List(String) {
+fn chunk_loop(
+  chars: List(String),
+  size: Int,
+  acc: List(String),
+) -> List(String) {
   case chars {
     [] -> list.reverse(acc)
     _ -> {
@@ -788,7 +737,7 @@ fn wrap_words(
   case remaining {
     [] -> acc
     [word, ..rest] -> {
-      let word_len = grapheme_len(word)
+      let word_len = string.length(word)
       case line_len == 0 {
         True ->
           // First word on line
@@ -850,7 +799,10 @@ fn strip_leading(chars: List(String), to_remove: List(String)) -> List(String) {
   }
 }
 
-fn strip_trailing(chars: List(String), to_remove: List(String)) -> List(String) {
+fn strip_trailing(
+  chars: List(String),
+  to_remove: List(String),
+) -> List(String) {
   chars
   |> list.reverse
   |> strip_leading(to_remove)
@@ -955,9 +907,37 @@ pub fn normalize_whitespace(text: String) -> String {
 ///   partition("hello", "-") -> #("hello", "", "")
 ///
 pub fn partition(text: String, sep: String) -> #(String, String, String) {
-  case string.split_once(text, sep) {
-    Ok(#(before, after)) -> #(before, sep, after)
-    Error(_) -> #(text, "", "")
+  case split_first(text, sep) {
+    [before, after] -> #(before, sep, after)
+    _ -> #(text, "", "")
+  }
+}
+
+/// Splits at the first separator found on grapheme boundaries. The result has
+/// two parts, or only the text when the separator is missing or empty.
+/// The whole text is segmented only when the first raw match turns out to be
+/// inside a grapheme.
+fn split_first(text: String, separator: String) -> List(String) {
+  use <- bool.guard(separator == "", [text])
+  case split_raw(text, separator) {
+    [before, after] -> {
+      let until_match = before <> separator
+      let around_match =
+        until_match <> { string.first(after) |> result.unwrap("") }
+      use <- bool.guard(
+        starts_with(around_match, before)
+          && starts_with(around_match, until_match),
+        [before, after],
+      )
+      case index_of(text, separator) {
+        Ok(index) -> [
+          take(text, index),
+          drop(text, index + string.length(separator)),
+        ]
+        Error(_) -> [text]
+      }
+    }
+    _ -> [text]
   }
 }
 
@@ -973,7 +953,7 @@ pub fn rpartition(text: String, sep: String) -> #(String, String, String) {
   case last_index_of(text, sep) {
     Error(_) -> #("", "", text)
     Ok(idx) -> {
-      let sep_len = grapheme_len(sep)
+      let sep_len = string.length(sep)
       let before = take(text, idx)
       let after = drop(text, idx + sep_len)
       #(before, sep, after)
@@ -1005,10 +985,10 @@ fn splitn_loop(
   case remaining <= 1 {
     True -> list.reverse([text, ..acc])
     False ->
-      case string.split_once(text, sep) {
-        Error(_) -> list.reverse([text, ..acc])
-        Ok(#(before, after)) ->
+      case split_first(text, sep) {
+        [before, after] ->
           splitn_loop(after, sep, remaining - 1, [before, ..acc])
+        _ -> list.reverse([text, ..acc])
       }
   }
 }
@@ -1169,7 +1149,7 @@ pub fn is_alphanumeric(text: String) -> Bool {
 ///
 pub fn remove_prefix(text: String, prefix: String) -> String {
   case starts_with(text, prefix) {
-    True -> drop(text, grapheme_len(prefix))
+    True -> drop(text, string.length(prefix))
     False -> text
   }
 }
@@ -1181,7 +1161,7 @@ pub fn remove_prefix(text: String, prefix: String) -> String {
 ///
 pub fn remove_suffix(text: String, suffix: String) -> String {
   case ends_with(text, suffix) {
-    True -> drop_right(text, grapheme_len(suffix))
+    True -> drop_right(text, string.length(suffix))
     False -> text
   }
 }
@@ -1321,85 +1301,54 @@ pub fn initials(text: String) -> String {
 ///   distance("", "abc") -> 3
 ///
 pub fn distance(a: String, b: String) -> Int {
-  let a_chars = string.to_graphemes(a)
-  let b_chars = string.to_graphemes(b)
-  let a_len = list.length(a_chars)
-  let b_len = list.length(b_chars)
-
-  case a_len == 0 {
-    True -> b_len
-    False ->
-      case b_len == 0 {
-        True -> a_len
-        False -> levenshtein(a_chars, b_chars, a_len, b_len)
-      }
-  }
+  let #(a, b) =
+    drop_common_prefix(string.to_graphemes(a), string.to_graphemes(b))
+  let #(a, b) = drop_common_prefix(list.reverse(a), list.reverse(b))
+  let first_row = list.index_map(["", ..b], fn(_, index) { index })
+  levenshtein(a, b, first_row)
 }
 
-/// Levenshtein distance using dynamic programming.
-/// Uses a single row for space efficiency.
-fn levenshtein(a: List(String), b: List(String), _a_len: Int, b_len: Int) -> Int {
-  // Initialize first row: [0, 1, 2, ..., b_len]
-  let initial_row =
-    int.range(from: 0, to: b_len + 1, with: [], run: list.prepend)
-    |> list.reverse
-
-  // Process each character of a
-  let final_row =
-    list.index_fold(a, initial_row, fn(prev_row, a_char, i) {
-      compute_row(b, a_char, i + 1, prev_row)
-    })
-
-  // Result is the last element
-  case list.last(final_row) {
-    Ok(result) -> result
-    Error(_) -> 0
-  }
-}
-
-fn compute_row(
+/// Equal graphemes at the ends of both strings never change the distance.
+fn drop_common_prefix(
+  a: List(String),
   b: List(String),
-  a_char: String,
-  i: Int,
-  prev_row: List(Int),
-) -> List(Int) {
-  // First element of new row is i (distance from empty string)
-  let initial = #([i], i, prev_row)
-
-  let result =
-    list.index_fold(b, initial, fn(state, b_char, _j) {
-      let #(new_row, prev_val, prev_row_remaining) = state
-      let above = case prev_row_remaining {
-        [first, ..rest] -> #(first, rest)
-        [] -> #(0, [])
-      }
-      let #(diag, rest) = above
-      let left = case rest {
-        [first, ..] -> first
-        [] -> 0
-      }
-
-      let cost = case a_char == b_char {
-        True -> 0
-        False -> 1
-      }
-
-      let min_val = min3(left + 1, prev_val + 1, diag + cost)
-      #([min_val, ..new_row], min_val, rest)
-    })
-
-  let #(new_row, _, _) = result
-  list.reverse(new_row)
+) -> #(List(String), List(String)) {
+  case a, b {
+    [x, ..a], [y, ..b] if x == y -> drop_common_prefix(a, b)
+    _, _ -> #(a, b)
+  }
 }
 
-fn min3(a: Int, b: Int, c: Int) -> Int {
-  case a <= b && a <= c {
-    True -> a
-    False ->
-      case b <= c {
-        True -> b
-        False -> c
+/// Computes one row of the distance matrix for each grapheme of `a`. The last
+/// cell of the last row is the distance.
+fn levenshtein(a: List(String), b: List(String), row: List(Int)) -> Int {
+  case a, row {
+    [char, ..rest], [corner, ..above] -> {
+      let left = corner + 1
+      levenshtein(rest, b, next_row(b, char, above, corner, left, [left]))
+    }
+    _, _ -> list.last(row) |> result.unwrap(0)
+  }
+}
+
+fn next_row(
+  b: List(String),
+  char: String,
+  above: List(Int),
+  diagonal: Int,
+  left: Int,
+  acc: List(Int),
+) -> List(Int) {
+  case b, above {
+    [other, ..b], [up, ..above] -> {
+      let substitution = case other == char {
+        True -> diagonal
+        False -> diagonal + 1
       }
+      let cell = int.min(substitution, int.min(up, left) + 1)
+      next_row(b, char, above, up, cell, [cell, ..acc])
+    }
+    _, _ -> list.reverse(acc)
   }
 }
 
@@ -1415,37 +1364,41 @@ fn min3(a: Int, b: Int, c: Int) -> Int {
 ///   index_of("👨‍👩‍👧‍👦 family", "family") -> Ok(2)
 ///
 pub fn index_of(text: String, needle: String) -> Result(Int, Nil) {
-  let text_chars = string.to_graphemes(text)
-  let needle_chars = string.to_graphemes(needle)
-  let text_len = list.length(text_chars)
-  let needle_len = list.length(needle_chars)
+  case may_contain(text, needle) {
+    False -> Error(Nil)
+    True ->
+      index_of_loop(string.to_graphemes(text), string.to_graphemes(needle), 0)
+  }
+}
 
-  case needle_len == 0 {
-    True -> Error(Nil)
-    False -> index_of_loop(text_chars, needle_chars, text_len, needle_len, 0)
+/// Cheap check that avoids the grapheme segmentation of `text` when there is
+/// nothing to find. A True result still needs a search on grapheme boundaries.
+fn may_contain(text: String, needle: String) -> Bool {
+  needle != "" && split_raw(text, needle) != [text]
+}
+
+/// Splits at the first match without looking at grapheme boundaries. On Erlang
+/// the functions of `gleam/string` do look at some of them, and can miss a
+/// needle that ends with a zero-width joiner.
+@external(erlang, "binary", "split")
+fn split_raw(text: String, separator: String) -> List(String) {
+  case string.split_once(text, separator) {
+    Ok(#(before, after)) -> [before, after]
+    Error(_) -> [text]
   }
 }
 
 fn index_of_loop(
   text: List(String),
   needle: List(String),
-  text_len: Int,
-  needle_len: Int,
   index: Int,
 ) -> Result(Int, Nil) {
-  case text_len < needle_len {
-    True -> Error(Nil)
-    False ->
-      case list.take(text, needle_len) == needle {
-        True -> Ok(index)
-        False ->
-          index_of_loop(
-            list.drop(text, 1),
-            needle,
-            text_len - 1,
-            needle_len,
-            index + 1,
-          )
+  case text {
+    [] -> Error(Nil)
+    [_, ..rest] ->
+      case after_prefix(text, needle) {
+        Ok(_) -> Ok(index)
+        Error(_) -> index_of_loop(rest, needle, index + 1)
       }
   }
 }
@@ -1458,48 +1411,18 @@ fn index_of_loop(
 ///   last_index_of("a-b-c", "-") -> Ok(3)
 ///
 pub fn last_index_of(text: String, needle: String) -> Result(Int, Nil) {
-  let text_chars = string.to_graphemes(text)
-  let needle_chars = string.to_graphemes(needle)
-  let text_len = list.length(text_chars)
-  let needle_len = list.length(needle_chars)
-
-  case needle_len == 0 {
-    True -> Error(Nil)
-    False ->
-      last_index_of_loop(
-        text_chars,
-        needle_chars,
-        text_len,
-        needle_len,
-        0,
-        Error(Nil),
-      )
-  }
-}
-
-fn last_index_of_loop(
-  text: List(String),
-  needle: List(String),
-  text_len: Int,
-  needle_len: Int,
-  index: Int,
-  last_found: Result(Int, Nil),
-) -> Result(Int, Nil) {
-  case text_len < needle_len {
-    True -> last_found
-    False -> {
-      let new_found = case list.take(text, needle_len) == needle {
-        True -> Ok(index)
-        False -> last_found
+  case may_contain(text, needle) {
+    False -> Error(Nil)
+    True -> {
+      let text_chars = string.to_graphemes(text)
+      let needle_chars = string.to_graphemes(needle)
+      let from_end =
+        index_of_loop(list.reverse(text_chars), list.reverse(needle_chars), 0)
+      case from_end {
+        Ok(index) ->
+          Ok(list.length(text_chars) - list.length(needle_chars) - index)
+        Error(_) -> Error(Nil)
       }
-      last_index_of_loop(
-        list.drop(text, 1),
-        needle,
-        text_len - 1,
-        needle_len,
-        index + 1,
-        new_found,
-      )
     }
   }
 }
@@ -1546,17 +1469,8 @@ pub fn contains(text: String, needle: String) -> Bool {
 ///   starts_with("hello", "") -> True
 ///   starts_with("hi", "hello") -> False
 pub fn starts_with(text: String, prefix: String) -> Bool {
-  let t = string.to_graphemes(text)
-  let p = string.to_graphemes(prefix)
-  let p_len = list.length(p)
-  case p_len == 0 {
-    True -> True
-    False ->
-      case list.length(t) < p_len {
-        True -> False
-        False -> list.take(t, p_len) == p
-      }
-  }
+  string.starts_with(text, prefix)
+  && string.slice(text, 0, string.length(prefix)) == prefix
 }
 
 /// Returns True if `text` ends with `suffix` on grapheme boundaries.
@@ -1565,18 +1479,11 @@ pub fn starts_with(text: String, prefix: String) -> Bool {
 ///   ends_with("hello", "") -> True
 ///   ends_with("hi", "hello") -> False
 pub fn ends_with(text: String, suffix: String) -> Bool {
-  let t = string.to_graphemes(text)
-  let s = string.to_graphemes(suffix)
-  let s_len = list.length(s)
-  let t_len = list.length(t)
-  case s_len == 0 {
-    True -> True
-    False ->
-      case s_len > t_len {
-        True -> False
-        False -> list.take(list.drop(t, t_len - s_len), s_len) == s
-      }
-  }
+  string.ends_with(text, suffix)
+  && result.is_ok(after_prefix(
+    list.reverse(string.to_graphemes(text)),
+    list.reverse(string.to_graphemes(suffix)),
+  ))
 }
 
 /// Returns True if `text` is an empty string.
@@ -1598,9 +1505,9 @@ pub fn is_empty(text: String) -> Bool {
 ///   replace_first("test", "x", "y") -> "test"
 ///
 pub fn replace_first(text: String, old: String, new: String) -> String {
-  case string.split_once(text, old) {
-    Ok(#(before, after)) -> before <> new <> after
-    Error(_) -> text
+  case split_first(text, old) {
+    [before, after] -> before <> new <> after
+    _ -> text
   }
 }
 
@@ -1614,7 +1521,7 @@ pub fn replace_last(text: String, old: String, new: String) -> String {
   case last_index_of(text, old) {
     Error(_) -> text
     Ok(idx) -> {
-      let old_len = grapheme_len(old)
+      let old_len = string.length(old)
       take(text, idx) <> new <> drop(text, idx + old_len)
     }
   }
@@ -1730,16 +1637,8 @@ pub fn is_title_case(text: String) -> Bool {
 ///
 pub fn is_ascii(text: String) -> Bool {
   text
-  |> string.to_graphemes
-  |> list.all(fn(g) {
-    case string.to_utf_codepoints(g) {
-      [cp] -> {
-        let code = string.utf_codepoint_to_int(cp)
-        code >= 0x00 && code <= 0x7F
-      }
-      _ -> False
-    }
-  })
+  |> string.to_utf_codepoints
+  |> list.all(fn(cp) { string.utf_codepoint_to_int(cp) <= 0x7F })
 }
 
 /// Checks if text contains only printable ASCII characters (0x20-0x7E).
@@ -1857,8 +1756,8 @@ pub fn escape_regex(text: String) -> String {
 ///   similarity("", "") -> 1.0
 ///
 pub fn similarity(a: String, b: String) -> Float {
-  let a_len = grapheme_len(a)
-  let b_len = grapheme_len(b)
+  let a_len = string.length(a)
+  let b_len = string.length(b)
   let max_len = case a_len > b_len {
     True -> a_len
     False -> b_len
@@ -1935,132 +1834,52 @@ pub fn fill(
 }
 
 // ============================================================================
-// KMP SEARCH HELPERS (non-integrated)
-// ---------------------------------------------------------------------------
-// TODO: Integrate KMP into the critical functions `index_of`, `last_index_of`,
-// and `count` using a hybrid heuristic:
-// - Fast-path sliding-match for short patterns / common cases
-// - KMP for long patterns or pathological cases (benchmark-driven)
-// Implement benchmarks and regression tests first; perform the integration
-// in a separate PR and add feature flags/rollback and sanity checks for safety.
+// KMP SEARCH
 // ============================================================================
 
-/// Build KMP prefix table (also known as failure function) for a pattern
-/// given as a list of grapheme clusters.
-fn build_prefix_table_list(p: List(String)) -> List(Int) {
-  let m = list.length(p)
-  case m == 0 {
-    True -> []
-    False -> {
-      // Build a dict for O(1) access to pattern elements during prefix table build
-      let pattern_pairs = list_to_indexed_pairs(p)
-      let pmap = dict.from_list(pattern_pairs)
-      build_prefix_table_loop(pmap, 1, [0], 0)
+/// Builds the KMP prefix table of a pattern, along with the pattern and the
+/// table indexed by position.
+fn build_kmp_tables(
+  pattern: List(String),
+) -> #(List(Int), dict.Dict(Int, String), dict.Dict(Int, Int)) {
+  let pmap = dict.from_list(list_to_indexed_pairs(pattern))
+  case pattern {
+    [] -> #([], pmap, dict.new())
+    [_, ..rest] -> {
+      let #(table, pimap) =
+        build_prefix_table_loop(
+          rest,
+          pmap,
+          dict.from_list([#(0, 0)]),
+          1,
+          [0],
+          0,
+        )
+      #(table, pmap, pimap)
     }
   }
 }
 
 fn build_prefix_table_loop(
+  remaining: List(String),
   pmap: dict.Dict(Int, String),
-  q: Int,
+  pimap: dict.Dict(Int, Int),
+  index: Int,
   acc: List(Int),
-  k: Int,
-) -> List(Int) {
-  let m = dict.size(pmap)
-  case q >= m {
-    True -> list.reverse(acc)
-    False -> {
-      // current pattern element
-      let pq = case dict.get(pmap, q) {
-        Ok(v) -> v
-        Error(_) -> ""
-      }
-
-      // Use module-level fallback to avoid nested function definition
-      let k_new = case k == 0 {
-        True -> {
-          let p0 = case dict.get(pmap, 0) {
-            Ok(v) -> v
-            Error(_) -> ""
-          }
-          case pq == p0 {
-            True -> 1
-            False -> 0
-          }
-        }
-        False -> {
-          let cand = case dict.get(pmap, k) {
-            Ok(v) -> v
-            Error(_) -> ""
-          }
-          case cand == pq {
-            True -> k + 1
-            False -> build_prefix_fallback(pmap, acc, k, pq)
-          }
-        }
-      }
-
-      build_prefix_table_loop(pmap, q + 1, [k_new, ..acc], k_new)
-    }
-  }
-}
-
-fn build_prefix_fallback(
-  pmap: dict.Dict(Int, String),
-  acc_rev: List(Int),
-  k_inner: Int,
-  pq: String,
-) -> Int {
-  case k_inner == 0 {
-    True -> {
-      let p0 = case dict.get(pmap, 0) {
-        Ok(v) -> v
-        Error(_) -> ""
-      }
-      case p0 == pq {
-        True -> 1
-        False -> 0
-      }
-    }
-    False -> {
-      let pk = case dict.get(pmap, k_inner) {
-        Ok(v) -> v
-        Error(_) -> ""
-      }
-      case pk == pq {
-        True -> k_inner + 1
-        False -> {
-          // acc_rev is the prefix table in reversed order; compute prev = acc[k_inner - 1]
-          let len = list.length(acc_rev)
-          let idx = len - k_inner
-          let prev = case list.drop(acc_rev, idx) {
-            [v, ..] -> v
-            [] -> 0
-          }
-          build_prefix_fallback(pmap, acc_rev, prev, pq)
-        }
-      }
-    }
-  }
-}
-
-/// KMP search over lists: returns list of start indices (0-based) of matches
-/// in the text (both provided as grapheme lists). Returns [] if pattern is
-/// empty or not found.
-fn kmp_search_all_list(text: List(String), pattern: List(String)) -> List(Int) {
-  let m = list.length(pattern)
-
-  case m == 0 {
-    True -> []
-    False -> {
-      let pi = build_prefix_table_list(pattern)
-      // Build index->value maps for pattern and pi to allow O(1) lookups
-      let pattern_pairs = list_to_indexed_pairs(pattern)
-      let pi_pairs = list_to_indexed_pairs(pi)
-      let pmap = dict.from_list(pattern_pairs)
-      let pimap = dict.from_list(pi_pairs)
-      // Pass the remaining text list directly to avoid repeated list.drop
-      kmp_loop(pmap, pimap, text, 0, 0, [])
+  matched: Int,
+) -> #(List(Int), dict.Dict(Int, Int)) {
+  case remaining {
+    [] -> #(list.reverse(acc), pimap)
+    [grapheme, ..rest] -> {
+      let matched = kmp_fallback_j(pmap, pimap, grapheme, matched)
+      build_prefix_table_loop(
+        rest,
+        pmap,
+        dict.insert(pimap, index, matched),
+        index + 1,
+        [matched, ..acc],
+        matched,
+      )
     }
   }
 }
@@ -2167,13 +1986,14 @@ fn kmp_fallback_j(
   }
 }
 
-/// Public wrappers accepting `String` inputs for easier testing.
 pub fn build_prefix_table(pattern: String) -> List(Int) {
-  build_prefix_table_list(string.to_graphemes(pattern))
+  let #(table, _, _) = build_kmp_tables(string.to_graphemes(pattern))
+  table
 }
 
 pub fn kmp_search_all(text: String, pattern: String) -> List(Int) {
-  kmp_search_all_list(string.to_graphemes(text), string.to_graphemes(pattern))
+  let #(pmap, pimap) = build_kmp_maps(pattern)
+  kmp_search_all_with_maps(text, pmap, pimap)
 }
 
 /// Build KMP precomputed maps for a pattern to enable reuse across multiple
@@ -2183,12 +2003,7 @@ pub fn kmp_search_all(text: String, pattern: String) -> List(Int) {
 pub fn build_kmp_maps(
   pattern: String,
 ) -> #(dict.Dict(Int, String), dict.Dict(Int, Int)) {
-  let p = string.to_graphemes(pattern)
-  let pi = build_prefix_table_list(p)
-  let pattern_pairs = list_to_indexed_pairs(p)
-  let pi_pairs = list_to_indexed_pairs(pi)
-  let pmap = dict.from_list(pattern_pairs)
-  let pimap = dict.from_list(pi_pairs)
+  let #(_, pmap, pimap) = build_kmp_tables(string.to_graphemes(pattern))
   #(pmap, pimap)
 }
 
@@ -2199,174 +2014,49 @@ pub fn kmp_search_all_with_maps(
   pmap: dict.Dict(Int, String),
   pimap: dict.Dict(Int, Int),
 ) -> List(Int) {
-  kmp_search_all_list_with_maps(string.to_graphemes(text), pmap, pimap)
-}
-
-fn kmp_search_all_list_with_maps(
-  text: List(String),
-  pmap: dict.Dict(Int, String),
-  pimap: dict.Dict(Int, Int),
-) -> List(Int) {
-  let m = dict.size(pmap)
-
-  case m == 0 {
+  case dict.is_empty(pmap) {
     True -> []
-    False -> kmp_loop(pmap, pimap, text, 0, 0, [])
+    False -> kmp_loop(pmap, pimap, string.to_graphemes(text), 0, 0, [])
   }
 }
 
 // ============================================================================
-// SLIDING-MATCH HELPERS (non-integrated, non-allocating)
-// ---------------------------------------------------------------------------
-// TODO: Integrate sliding-match fast-path into `index_of`, `last_index_of`,
-// and `count` to reduce allocations for common (short-pattern) cases.
-// Implement these helpers first (non-integrating), add micro-benchmarks and
-// regression tests, then apply the integration in a separate PR with
-// configurable thresholds and a feature flag for safety/rollback.
+// SLIDING-MATCH SEARCH
 // ============================================================================
 
-fn prefix_eq_list(text: List(String), pattern: List(String)) -> Bool {
-  case pattern {
-    [] -> True
-    _ -> prefix_eq_loop(text, pattern)
-  }
-}
-
-fn prefix_eq_loop(text: List(String), pattern: List(String)) -> Bool {
-  case pattern {
-    [] -> True
-    [p_first, ..p_rest] ->
-      case text {
-        [t_first, ..t_rest] ->
-          case t_first == p_first {
-            True -> prefix_eq_loop(t_rest, p_rest)
-            False -> False
-          }
-        [] -> False
-      }
+pub fn sliding_search_all(text: String, pattern: String) -> List(Int) {
+  case may_contain(text, pattern) {
+    False -> []
+    True ->
+      sliding_search_loop(
+        string.to_graphemes(text),
+        string.to_graphemes(pattern),
+        0,
+        [],
+      )
   }
 }
 
 fn sliding_search_loop(
   text: List(String),
-  remaining_len: Int,
-  pat_len: Int,
   pattern: List(String),
   index: Int,
   acc: List(Int),
 ) -> List(Int) {
-  case remaining_len < pat_len {
-    True -> list.reverse(acc)
-    False ->
-      case text {
-        [] -> list.reverse(acc)
-        [_, ..rest_text] ->
-          case prefix_eq_list(text, pattern) {
-            True ->
-              sliding_search_loop(
-                rest_text,
-                remaining_len - 1,
-                pat_len,
-                pattern,
-                index + 1,
-                [index, ..acc],
-              )
-            False ->
-              sliding_search_loop(
-                rest_text,
-                remaining_len - 1,
-                pat_len,
-                pattern,
-                index + 1,
-                acc,
-              )
-          }
+  case text {
+    [] -> list.reverse(acc)
+    [_, ..rest] -> {
+      let acc = case after_prefix(text, pattern) {
+        Ok(_) -> [index, ..acc]
+        Error(_) -> acc
       }
-  }
-}
-
-fn sliding_search_all_list(
-  text: List(String),
-  pattern: List(String),
-) -> List(Int) {
-  let n = list.length(text)
-  let m = list.length(pattern)
-  case m == 0 {
-    True -> []
-    False -> sliding_search_loop(text, n, m, pattern, 0, [])
-  }
-}
-
-pub fn sliding_search_all(text: String, pattern: String) -> List(Int) {
-  sliding_search_all_list(
-    string.to_graphemes(text),
-    string.to_graphemes(pattern),
-  )
-}
-
-// Early-exit sliding index_of: returns first match as Result(Int, Nil)
-fn sliding_index_of_list(
-  text: List(String),
-  pattern: List(String),
-) -> Result(Int, Nil) {
-  let n = list.length(text)
-  let m = list.length(pattern)
-  case m == 0 {
-    True -> Error(Nil)
-    False -> sliding_index_loop(text, n, m, pattern, 0)
-  }
-}
-
-fn sliding_index_loop(
-  text: List(String),
-  remaining_len: Int,
-  pat_len: Int,
-  pattern: List(String),
-  index: Int,
-) -> Result(Int, Nil) {
-  case remaining_len < pat_len {
-    True -> Error(Nil)
-    False ->
-      case text {
-        [] -> Error(Nil)
-        [_, ..rest_text] ->
-          case prefix_eq_list(text, pattern) {
-            True -> Ok(index)
-            False ->
-              sliding_index_loop(
-                rest_text,
-                remaining_len - 1,
-                pat_len,
-                pattern,
-                index + 1,
-              )
-          }
-      }
+      sliding_search_loop(rest, pattern, index + 1, acc)
+    }
   }
 }
 
 pub fn sliding_index_of(text: String, pattern: String) -> Result(Int, Nil) {
-  sliding_index_of_list(string.to_graphemes(text), string.to_graphemes(pattern))
-}
-
-// Early-exit KMP index_of: finds first occurrence and returns Ok(index),
-// or Error(Nil) if not found. Operates on grapheme lists.
-fn kmp_index_of_list(
-  text: List(String),
-  pattern: List(String),
-) -> Result(Int, Nil) {
-  let m = list.length(pattern)
-  case m == 0 {
-    True -> Error(Nil)
-    False -> {
-      let pi = build_prefix_table_list(pattern)
-      let pattern_pairs = list_to_indexed_pairs(pattern)
-      let pi_pairs = list_to_indexed_pairs(pi)
-      let pmap = dict.from_list(pattern_pairs)
-      let pimap = dict.from_list(pi_pairs)
-      kmp_index_loop(pmap, pimap, text, 0, 0)
-    }
-  }
+  index_of(text, pattern)
 }
 
 fn kmp_index_loop(
@@ -2415,7 +2105,8 @@ fn kmp_index_loop(
 }
 
 pub fn kmp_index_of(text: String, pattern: String) -> Result(Int, Nil) {
-  kmp_index_of_list(string.to_graphemes(text), string.to_graphemes(pattern))
+  let #(pmap, pimap) = build_kmp_maps(pattern)
+  kmp_index_of_with_maps(text, pattern, pmap, pimap)
 }
 
 /// KMP index search using precomputed `pmap` and `pimap`. Useful for repeated
@@ -2426,33 +2117,14 @@ pub fn kmp_index_of_with_maps(
   pmap: dict.Dict(Int, String),
   pimap: dict.Dict(Int, Int),
 ) -> Result(Int, Nil) {
-  kmp_index_of_list_with_maps(
-    string.to_graphemes(text),
-    string.to_graphemes(pattern),
-    pmap,
-    pimap,
-  )
-}
-
-fn kmp_index_of_list_with_maps(
-  text: List(String),
-  pattern: List(String),
-  pmap: dict.Dict(Int, String),
-  pimap: dict.Dict(Int, Int),
-) -> Result(Int, Nil) {
-  let m = list.length(pattern)
-  case m == 0 {
-    True -> Error(Nil)
-    False -> kmp_index_loop(pmap, pimap, text, 0, 0)
+  case pattern {
+    "" -> Error(Nil)
+    _ -> kmp_index_loop(pmap, pimap, string.to_graphemes(text), 0, 0)
   }
 }
 
 // ============================================================================
-// SEARCH STRATEGY (heuristic helper — non-integrated)
-// ---------------------------------------------------------------------------
-// TODO: This helper chooses between Sliding and KMP based on empirical
-// thresholds. It is intentionally non-integrated: we will add a wrapper for
-// `index_of` / `count` in a follow-up PR after benchmarking and testing.
+// SEARCH STRATEGY
 // ============================================================================
 
 pub type SearchStrategy {
@@ -2460,57 +2132,18 @@ pub type SearchStrategy {
   Kmp
 }
 
-fn max_int_list(xs: List(Int)) -> Int {
-  case xs {
-    [] -> 0
-    [first, ..rest] ->
-      list.fold(rest, first, fn(acc, v) {
-        case v > acc {
-          True -> v
-          False -> acc
-        }
-      })
-  }
-}
-
-fn choose_search_strategy_list(
-  text: List(String),
-  pattern: List(String),
-) -> SearchStrategy {
-  let n = list.length(text)
-  let m = list.length(pattern)
-  case m == 0 {
-    True -> Sliding
-    False -> {
-      // Build prefix table to detect repetitiveness (max border)
-      let pi = build_prefix_table_list(pattern)
-      let max_border = max_int_list(pi)
-
-      // Tunable thresholds from config
-      let min_m = config.kmp_min_pattern_len()
-      let large_n = config.kmp_large_text_threshold()
-      let large_m = config.kmp_large_text_min_pat()
-      let border_mul = config.kmp_border_multiplier()
-
-      case m >= min_m {
-        True -> Kmp
-        False ->
-          case n >= large_n && m >= large_m {
-            True -> Kmp
-            False ->
-              case max_border * border_mul >= m {
-                True -> Kmp
-                False -> Sliding
-              }
-          }
-      }
-    }
-  }
-}
-
+/// Prefers KMP for long patterns, and for medium ones when the text is large.
+/// The text is measured only when its length can change the answer.
 pub fn choose_search_strategy(text: String, pattern: String) -> SearchStrategy {
-  choose_search_strategy_list(
-    string.to_graphemes(text),
-    string.to_graphemes(pattern),
-  )
+  let pattern_len = string.length(pattern)
+  let prefers_kmp =
+    pattern_len >= config.kmp_min_pattern_len()
+    || {
+      pattern_len >= config.kmp_large_text_min_pat()
+      && string.length(text) >= config.kmp_large_text_threshold()
+    }
+  case prefers_kmp {
+    True -> Kmp
+    False -> Sliding
+  }
 }

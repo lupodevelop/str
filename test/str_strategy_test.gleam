@@ -1,4 +1,4 @@
-import gleam/int
+import gleam/string
 import str
 
 pub fn choose_strategy_small_random_test() {
@@ -31,5 +31,20 @@ pub fn choose_strategy_empty_pattern_test() {
 }
 
 fn repeat(s: String, n: Int) -> String {
-  int.range(from: 1, to: n + 1, with: "", run: fn(acc, _) { acc <> s })
+  string.repeat(s, n)
+}
+
+pub fn choose_strategy_thresholds_test() {
+  let long = str.kmp_min_pattern_len()
+  let medium = str.kmp_large_text_min_pat()
+  let large_text = repeat("a", str.kmp_large_text_threshold())
+  let smaller_text = str.drop(large_text, 1)
+
+  assert str.choose_search_strategy("", repeat("a", long)) == str.Kmp
+  assert str.choose_search_strategy("", repeat("a", long - 1)) == str.Sliding
+  assert str.choose_search_strategy(large_text, repeat("a", medium)) == str.Kmp
+  assert str.choose_search_strategy(large_text, repeat("a", medium - 1))
+    == str.Sliding
+  assert str.choose_search_strategy(smaller_text, repeat("a", medium))
+    == str.Sliding
 }

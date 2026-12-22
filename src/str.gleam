@@ -33,7 +33,7 @@
 ////
 //// - **Search strategies**: KMP and sliding window algorithms with automatic selection
 //// - **Grapheme tokenization**: Pure Gleam Unicode segmentation
-//// - **Configuration**: Customizable search heuristics via `str/config`
+//// - **Configuration**: Search heuristic thresholds in `str/config`
 ////
 //// ## Note on Internal Modules
 ////
@@ -149,6 +149,11 @@ pub fn chunk(text: String, size: Int) -> List(String) {
 
 /// Truncates text to max_len graphemes, adding suffix if truncated.
 ///
+/// Grapheme clusters are never split. When the first emoji of the text falls in
+/// the space taken by the suffix it is kept, so the result can be longer than
+/// `max_len` by up to the length of the suffix.
+/// Use `truncate_strict` for a hard limit.
+///
 /// ## Examples
 ///
 /// ```gleam
@@ -164,22 +169,24 @@ pub fn ellipsis(text: String, max_len: Int) -> String {
   core.ellipsis(text, max_len)
 }
 
-/// Truncates strictly at max_len, even if it breaks emoji sequences.
+/// Truncates to at most max_len graphemes, suffix included. Grapheme clusters
+/// are never split.
 pub fn truncate_strict(text: String, max_len: Int, suffix: String) -> String {
   core.truncate_strict(text, max_len, suffix)
 }
 
-/// Truncates preserving emoji sequences, may exceed max_len slightly.
+/// Same as `truncate`.
 pub fn truncate_preserve(text: String, max_len: Int, suffix: String) -> String {
   core.truncate_preserve(text, max_len, suffix)
 }
 
-/// Truncates to max_len with empty suffix.
+/// Same as `truncate`, with `"..."` as suffix.
 pub fn truncate_default(text: String, max_len: Int) -> String {
   core.truncate_default(text, max_len)
 }
 
-/// Truncates with emoji handling control.
+/// Same as `truncate` when `keep_whole_emoji` is True, as `truncate_strict`
+/// otherwise.
 pub fn truncate_with_flag(
   text: String,
   max_len: Int,
@@ -311,7 +318,11 @@ pub fn count(haystack: String, needle: String, overlapping: Bool) -> Int {
 
 /// Simple (direct) count algorithm — stable, straightforward implementation.
 /// Use `count_auto` for heuristic/optimized selection.
-pub fn count_simple(haystack: String, needle: String, overlapping: Bool) -> Int {
+pub fn count_simple(
+  haystack: String,
+  needle: String,
+  overlapping: Bool,
+) -> Int {
   core.count(haystack, needle, overlapping)
 }
 
@@ -549,7 +560,7 @@ pub fn capitalize(text: String) -> String {
   core.capitalize(text)
 }
 
-/// Swaps case of all characters.
+/// Swaps case of ASCII letters.
 pub fn swapcase(text: String) -> String {
   core.swapcase(text)
 }
@@ -721,8 +732,8 @@ pub fn slugify_with_normalizer(text: String, normalizer) -> String {
 
 /// Creates slug with detailed options.
 ///
-/// - `max_len`: maximum number of tokens (words) to include. Pass `-1` for
-///   no limit. Pass `0` to produce an empty string.
+/// - `max_len`: maximum number of tokens (words) to include. `0` or a negative
+///   number means no limit.
 /// - `sep`: separator between tokens (default `"-"` in `slugify`).
 /// - `preserve_unicode`: when `True`, keeps non-ASCII characters instead of
 ///   folding them to ASCII equivalents.
@@ -775,12 +786,10 @@ pub fn ascii_fold(text: String) -> String {
   extra.ascii_fold(text)
 }
 
-/// ASCII folding without Unicode decomposition.
+/// ASCII folding that preserves combining marks.
 ///
-/// Unlike `ascii_fold`, this function skips the NFD decomposition step and
-/// applies only the direct replacement table. Use this when the input is
-/// already NFC-normalized and you want to avoid re-decomposing it, or when
-/// you need to preserve combining marks that decomposition would expose.
+/// Unlike `ascii_fold`, this function applies only the replacement table and
+/// does not remove the combining marks found in the input.
 ///
 /// Precomposed characters in the replacement table (e.g. `"é"` → `"e"`) are
 /// still converted. Characters not in the table are left unchanged.
@@ -790,10 +799,8 @@ pub fn ascii_fold(text: String) -> String {
 /// ```gleam
 /// ascii_fold_no_decompose("café")
 /// // -> "cafe"   // "é" is in the precomposed table
-/// ascii_fold("straße")
-/// // -> "strasse"  // ligature handled by decompose path
-/// ascii_fold_no_decompose("straße")
-/// // -> "strasse"  // also in the table directly
+/// ascii_fold_no_decompose("e\u{0301}")
+/// // -> "e\u{0301}"  // the combining mark is kept
 /// ```
 pub fn ascii_fold_no_decompose(text: String) -> String {
   extra.ascii_fold_no_decompose(text)
@@ -804,7 +811,7 @@ pub fn ascii_fold_with_normalizer(text: String, normalizer) -> String {
   extra.ascii_fold_with_normalizer(text, normalizer)
 }
 
-/// ASCII folding without decomposition, with custom normalizer.
+/// ASCII folding that preserves combining marks, with custom normalizer.
 pub fn ascii_fold_no_decompose_with_normalizer(
   text: String,
   normalizer,
@@ -816,12 +823,13 @@ pub fn ascii_fold_no_decompose_with_normalizer(
 // CASE CONVERSION (from str/extra)
 // ============================================================================
 
-/// Converts text to snake_case.
+/// Converts text to snake_case. Words are split on characters that are not
+/// letters or digits, not on capitals: use `camel_to_snake` for identifiers.
 ///
 /// ## Examples
 ///
 /// ```gleam
-/// to_snake_case("HelloWorld")
+/// to_snake_case("Hello World")
 /// // -> "hello_world"
 /// ```
 pub fn to_snake_case(text: String) -> String {
@@ -920,7 +928,7 @@ pub fn kmp_large_text_min_pat() -> Int {
   config.kmp_large_text_min_pat()
 }
 
-/// Multiplier applied to max border to decide repetitiveness.
+/// Multiplier for the longest border of a pattern. Not used by the heuristic.
 pub fn kmp_border_multiplier() -> Int {
   config.kmp_border_multiplier()
 }

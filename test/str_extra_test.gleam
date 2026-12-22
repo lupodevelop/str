@@ -1,19 +1,10 @@
 import gleam/list
 import gleam/string
 import str
-import str/internal/decompose
-import str/internal/translit
 
-pub fn ascii_fold_internal_helpers_test() {
+pub fn ascii_fold_removes_marks_test() {
   // remove combining marks should strip acute accent
-  let with_comb = "e\u{0301}"
-  let removed = translit.remove_combining_marks(with_comb)
-  assert removed == "e"
-
-  // decompose Latin should expand common precomposed characters
-  let dec = decompose.decompose_latin("é")
-  // decomposer may produce e + combining acute; ensure combining exists
-  assert string.contains(dec, "\u{0301}")
+  assert str.ascii_fold("e\u{0301}") == "e"
 }
 
 pub fn ascii_fold_ligature_test() {
@@ -37,7 +28,7 @@ pub fn slugify_with_normalizer_token_limit_test() {
   assert slug == "uno-due"
 }
 
-pub fn camel_and_snake_tests() {
+pub fn camel_and_snake_test() {
   let s = "  multiple   separators__and--caps "
   let camel = str.to_camel_case(s)
   assert string.length(camel) > 0
@@ -230,4 +221,76 @@ pub fn to_title_case_with_accents_test() {
 
 pub fn to_title_case_with_separators_test() {
   assert str.to_title_case("hello-world_test") == "Hello World Test"
+}
+
+pub fn slugify_multi_grapheme_separator_test() {
+  assert str.slugify_opts("  Hello World! ", -1, "--", False) == "hello--world"
+  assert str.slugify_opts("!a b c!", 2, "--", False) == "a--b"
+  assert str.slugify_opts("Héllo Wörld ", -1, "--", True) == "héllo--wörld"
+  assert str.slugify_opts_with_normalizer("a b!", -1, "--", False, fn(x) { x })
+    == "a--b"
+}
+
+pub fn slugify_without_limit_test() {
+  assert str.slugify_opts("one two", 0, "-", False) == "one-two"
+  assert str.slugify_opts("one two", -1, "-", False) == "one-two"
+  assert str.slugify_opts("one two", 1, "-", False) == "one"
+}
+
+pub fn ascii_fold_letter_with_extra_marks_test() {
+  assert str.ascii_fold("ž\u{0323}") == "z"
+  assert str.ascii_fold("Å\u{0323}") == "A"
+  assert str.ascii_fold("é\u{200D}") == "e\u{200D}"
+  assert str.ascii_fold("Œ\u{0301}") == "OE"
+}
+
+pub fn ascii_fold_no_decompose_keeps_marks_test() {
+  assert str.ascii_fold_no_decompose("é\u{0323}") == "e\u{0323}"
+  assert str.ascii_fold_no_decompose("Žž") == "Zz"
+}
+
+pub fn ascii_fold_applies_normalizer_between_passes_test() {
+  let compose = string.replace(_, "e", "é\u{0301}")
+  assert str.ascii_fold_with_normalizer("ñe", compose) == "ne"
+  assert str.ascii_fold_no_decompose_with_normalizer("ñe", compose)
+    == "ne\u{0301}"
+}
+
+pub fn ascii_fold_mark_ranges_test() {
+  [0x300, 0x36F, 0x1AB0, 0x1AFF, 0x1DC0, 0x1DFF, 0x20D0, 0x20FF, 0xFE20, 0xFE2F]
+  |> list.each(fn(code) {
+    let assert Ok(mark) = string.utf_codepoint(code)
+    let marked = "e" <> string.from_utf_codepoints([mark])
+    assert str.ascii_fold(marked) == "e"
+    assert str.ascii_fold_no_decompose(marked) == marked
+  })
+}
+
+pub fn ascii_fold_covers_european_latin_test() {
+  // U+00C0 to U+017F, without the multiplication and division signs
+  list.repeat(Nil, 0x180 - 0xC0)
+  |> list.index_map(fn(_, index) { 0xC0 + index })
+  |> list.filter(fn(code) { code != 0xD7 && code != 0xF7 })
+  |> list.each(fn(code) {
+    let assert Ok(letter) = string.utf_codepoint(code)
+    assert str.is_alpha(str.ascii_fold(string.from_utf_codepoints([letter])))
+  })
+}
+
+pub fn slugify_long_vowels_and_double_acute_test() {
+  assert str.slugify("Tōkyō") == "tokyo"
+  assert str.slugify("fűtő") == "futo"
+  assert str.slugify("Rīga ņem") == "riga-nem"
+  assert str.slugify("Ľubica") == "lubica"
+  assert str.slugify("STRAẞE") == "strasse"
+}
+
+pub fn normalizer_receives_combining_marks_test() {
+  let mark_to_letter = string.replace(_, "e\u{0301}", "x")
+  assert str.ascii_fold_with_normalizer("e\u{0301}", mark_to_letter) == "x"
+  assert str.ascii_fold_no_decompose_with_normalizer(
+      "e\u{0301}",
+      mark_to_letter,
+    )
+    == "x"
 }

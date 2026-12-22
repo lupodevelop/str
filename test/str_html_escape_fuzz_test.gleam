@@ -1,4 +1,3 @@
-import gleam/int
 import gleam/list
 import gleam/string
 import gleeunit
@@ -69,7 +68,8 @@ fn idx_for(seed: Int, i: Int, len: Int) -> Int {
 
 fn gen_string(seed: Int, tokens: List(String), n: Int) -> String {
   let len = list.length(tokens)
-  int.range(from: 0, to: n, with: "", run: fn(acc, i) {
+  list.repeat(Nil, n)
+  |> list.index_fold("", fn(acc, _, i) {
     let j = idx_for(seed, i, len)
     let token = case list.drop(tokens, j) {
       [first, ..] -> first

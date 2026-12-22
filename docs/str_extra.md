@@ -27,10 +27,8 @@ Converts Unicode text to ASCII by applying character replacements and removing c
 
 **Process**:
 
-1. Apply replacement table (é → e, ß → ss, æ → ae, etc.)
-2. Decompose common Latin characters
-3. Remove combining marks (diacritics)
-4. Reapply replacements for any decomposed forms
+1. Remove combining marks (diacritics)
+2. Apply replacement table (é → e, ß → ss, æ → ae, etc.)
 
 **Examples**:
 
@@ -51,7 +49,7 @@ ascii_fold("straße") // "strasse"
 
 ### `ascii_fold_no_decompose(text: String) -> String`
 
-Applies only the replacement table without decomposition.
+Applies only the replacement table and keeps combining marks.
 
 **Use case**: When you want to preserve combining marks for further processing.
 
@@ -80,7 +78,7 @@ pub fn fold_production(text: String) -> String {
 
 #### `ascii_fold_no_decompose_with_normalizer(text: String, normalizer: fn(String) -> String) -> String`
 
-Variant without internal decomposition, relying solely on the provided normalizer.
+Variant that keeps the combining marks returned by the normalizer.
 
 ## Slug Generation
 
@@ -234,12 +232,9 @@ The internal replacement table covers:
 - **Special Latin**: Ð, Þ, Ø, ð, þ, ø
 - **Common symbols**: ©, ®, ™, €, £, ¥
 
-### Decomposition
+### Decomposed Input
 
-The internal Latin decomposer handles:
-
-- Common precomposed characters (é, ñ, ü, etc.)
-- Base + combining mark sequences (e + ´, n + ˜, etc.)
+Base + combining mark sequences (e + ´, n + ˜, etc.) fold to the base letter.
 
 **Note**: Coverage is optimized for Western European languages. For comprehensive Unicode support, use an external transliteration library.
 
@@ -310,7 +305,7 @@ pub fn to_function_name(text: String) -> String {
 To add custom replacements:
 
 1. Edit `src/str/internal/translit.gleam`
-2. Add entries to the `replacements()` table
+2. Add entries to the `replacement` function
 3. Regenerate documentation: `python3 scripts/generate_character_tables.py`
 4. Test with real-world examples
 

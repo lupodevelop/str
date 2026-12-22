@@ -61,9 +61,8 @@ str.snake_to_pascal("snake_case")   // → "SnakeCase"
 
 ### Search Strategies (experimental)
 
-Automatic heuristic selection between KMP (long/repetitive patterns) and
-sliding window (short patterns, zero allocations). Configure thresholds in
-`str/config`.
+Automatic selection between KMP (long patterns, or medium ones on large texts)
+and sliding window (short patterns). The thresholds are in `str/config`.
 
 | Function | Description |
 |----------|-------------|
@@ -165,8 +164,8 @@ For pre-built KMP maps (hot loops), use `import str/advanced`. See
 | Function | Description |
 |----------|-------------|
 | `truncate(text, len, suffix)` | Truncate grapheme-aware |
-| `truncate_strict(text, len, suffix)` | Truncate — may split emoji |
-| `truncate_preserve(text, len, suffix)` | Truncate — keeps emoji whole |
+| `truncate_strict(text, len, suffix)` | Truncate — hard limit |
+| `truncate_preserve(text, len, suffix)` | Truncate — may exceed `len` to keep an emoji |
 | `ellipsis(text, len)` | Truncate with `…` |
 | `normalize_whitespace(text)` | Collapse to single spaces |
 | `strip(text, chars)` | Remove char set from ends |
@@ -174,7 +173,6 @@ For pre-built KMP maps (hot loops), use `import str/advanced`. See
 | `chomp(text)` | Remove trailing newline |
 | `surround(text, pre, suf)` | Add prefix and suffix |
 | `unwrap(text, pre, suf)` | Remove prefix and suffix |
-| `strip_affixes(text, pre, suf)` | Alias for `unwrap` (preferred) |
 | `reverse_words(text)` | Reverse word order |
 | `initials(text)` | Extract initials |
 
@@ -201,9 +199,8 @@ str.ascii_fold("straße")        // → "strasse"
 str.ascii_fold("æon")           // → "aeon"
 ```
 
-`ascii_fold_no_decompose` applies only the precomposed replacement table,
-skipping NFD decomposition. Use it when the input is already NFC-normalized
-and you want to avoid re-decomposing.
+`ascii_fold_no_decompose` applies only the replacement table and keeps the
+combining marks found in the input.
 
 For OTP-based NFC/NFD normalization, see [otp_integration.md](otp_integration.md).
 
@@ -218,6 +215,6 @@ str.slugify_opts("Hello World", -1, "_", False)  // → "hello_world"
 ```
 
 `slugify_opts` parameters:
-- `max_len` — max tokens. `-1` = no limit.
+- `max_len` — max tokens. `0` or less = no limit.
 - `sep` — separator string.
 - `preserve_unicode` — `True` keeps non-ASCII chars instead of folding.

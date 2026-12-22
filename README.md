@@ -80,7 +80,6 @@ str.similarity("hello", "hallo")
 |----------|-------------|
 | [API Reference](docs/api_reference.md) | Complete function reference with examples |
 | [Examples](docs/examples.md) | Integration snippets and patterns |
-
 | [OTP Integration](docs/otp_integration.md) | NFC/NFD normalization via Erlang |
 | [Core internals](docs/str_core.md) | Grapheme-aware core operations |
 | [Extra internals](docs/str_extra.md) | ASCII folding and slug generation |
@@ -94,13 +93,13 @@ str.similarity("hello", "hallo")
 |--------|----------|--------|
 | `str` | Everything — recommended entry point | `import str` |
 | `str/advanced` | Explicit KMP algorithm control, map caching | `import str/advanced` |
-| `str/config` | Tune search heuristic thresholds | `import str/config` |
+| `str/config` | Read the search heuristic thresholds | `import str/config` |
 
 ```text
 str/
 ├── str.gleam       # Main module — complete public API
 ├── advanced.gleam  # Low-level search algorithms
-├── config.gleam    # Search heuristic configuration
+├── config.gleam    # Search heuristic thresholds
 └── internal/       # Implementation details (not part of public API)
 ```
 
@@ -111,7 +110,8 @@ str/
 ```sh
 gleam test                               # run test suite (Erlang target)
 gleam test --target javascript           # run on JavaScript target
-python3 scripts/generate_character_tables.py  # regenerate transliteration tables
+python3 scripts/generate_character_tables.py  # regenerate docs/character_tables.json
+python3 scripts/mutate.py --since main   # mutation testing on your changes
 ```
 
 ---

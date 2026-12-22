@@ -1,4 +1,4 @@
-import gleam/int
+import gleam/string
 import str
 
 pub fn length_more_test() {
@@ -30,7 +30,6 @@ pub fn length_more_test() {
   assert str.length("𐐷") == 1
 
   // Long ASCII string
-  let long =
-    int.range(from: 1, to: 101, with: "", run: fn(acc, _) { acc <> "x" })
+  let long = string.repeat("x", 100)
   assert str.length(long) == 100
 }

@@ -13,7 +13,14 @@ Patch release. No API changes.
 
 ---
 
-## v2.2.0 — New API surface + deprecations
+## v2.2.0 — Performance and fixes ✅
+
+No signature changes. Faster folding, search and extraction, and the same
+folding results on Erlang and JavaScript.
+
+---
+
+## v2.3.0 — New API surface + deprecations
 
 Additive release. All existing code continues to work.
 
@@ -42,7 +49,7 @@ Additive release. All existing code continues to work.
 
 ## v3.0.0 — Breaking cleanup
 
-Removes everything deprecated in v2.2.0. Users who followed deprecation
+Removes everything deprecated in v2.3.0. Users who followed deprecation
 notices have zero changes to make.
 
 **Removed:**

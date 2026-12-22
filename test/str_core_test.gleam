@@ -1,13 +1,12 @@
-import gleam/int
 import gleam/list
 import gleam/string
 import str
 
-pub fn pad_and_center_tests() {
+pub fn pad_and_center_test() {
   assert str.pad_left("x", 3, "*") == "**x"
   assert str.pad_right("x", 3, "*") == "x**"
-  assert str.center("ab", 5, "-") == "--ab-"
-  // left bias
+  // the extra padding goes to the right
+  assert str.center("ab", 5, "-") == "-ab--"
 }
 
 pub fn surround_and_unwrap_test() {
@@ -16,7 +15,7 @@ pub fn surround_and_unwrap_test() {
   assert str.unwrap(t, "<b>", "</b>") == "hello"
 }
 
-pub fn count_overlapping_tests() {
+pub fn count_overlapping_test() {
   let s = "aaaa"
   // overlapping: 'aa' occurs at positions 0,1,2 -> 3
   assert str.count(s, "aa", True) == 3
@@ -24,7 +23,7 @@ pub fn count_overlapping_tests() {
   assert str.count(s, "aa", False) == 2
 }
 
-pub fn reverse_and_tokenize_tests() {
+pub fn reverse_and_tokenize_test() {
   let s = "a👩\u{200D}👩b"
   let r = str.reverse(s)
   // reverse twice returns original
@@ -43,7 +42,7 @@ pub fn truncate_preserve_emoji_test() {
   assert string.contains(out, "👩") || string.length(out) <= 4
 }
 
-pub fn pad_noop_and_words_tests() {
+pub fn pad_noop_and_words_test() {
   // pad noop when width <= length
   assert str.pad_left("abcd", 2, "*") == "abcd"
 
@@ -407,8 +406,7 @@ pub fn grapple_len_behavior_test() {
   assert str.length("👨‍👩‍👧‍👦") == 1
 
   // Stress: long ASCII string should return its length
-  let long =
-    int.range(from: 1, to: 1001, with: "", run: fn(acc, _) { acc <> "x" })
+  let long = string.repeat("x", 1000)
   assert str.length(long) == 1000
 }
 
@@ -1248,4 +1246,17 @@ pub fn ends_with_any_grapheme_aware_test() {
 pub fn center_right_bias_test() {
   // width=5, text="hi" (2), total_pad=3 → left=1, right=2
   assert str.center("hi", 5, " ") == " hi  "
+}
+
+pub fn is_ascii_crlf_test() {
+  assert str.is_ascii("a\r\nb")
+  assert str.is_ascii("\u{007F}")
+  assert !str.is_ascii("\u{0080}")
+}
+
+pub fn truncate_emoji_in_suffix_space_test() {
+  let text = "abcdefg👋hijkl"
+  assert str.truncate(text, 8, "...") == "abcdefg👋..."
+  assert str.truncate_strict(text, 8, "...") == "abcde..."
+  assert str.truncate_default("Hello World", 8) == "Hello..."
 }

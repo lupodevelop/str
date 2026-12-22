@@ -29,11 +29,11 @@ truncate("Hello 👨‍👩‍👧‍👦 World", 8, "...")  // "Hello 👨‍�
 
 #### `truncate_preserve(text: String, max_len: Int, suffix: String) -> String`
 
-Variant that prioritizes preserving complete emoji sequences.
+Same as `truncate`: the result can exceed `max_len` to keep an emoji that falls in the space of the suffix.
 
 #### `truncate_strict(text: String, max_len: Int, suffix: String) -> String`
 
-Strict truncation that may split complex sequences if necessary.
+Never returns more than `max_len` graphemes, suffix included.
 
 #### `truncate_default(text: String, max_len: Int) -> String`
 

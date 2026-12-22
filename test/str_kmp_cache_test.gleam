@@ -1,4 +1,4 @@
-import gleam/int
+import gleam/string
 import str
 
 pub fn kmp_maps_reuse_index_test() {
@@ -28,5 +28,5 @@ pub fn kmp_maps_reuse_search_all_test() {
 }
 
 fn repeat(s: String, n: Int) -> String {
-  int.range(from: 1, to: n + 1, with: "", run: fn(acc, _) { acc <> s })
+  string.repeat(s, n)
 }
