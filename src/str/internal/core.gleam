@@ -2303,11 +2303,7 @@ fn kmp_index_of_list_with_maps(
 }
 
 // ============================================================================
-// SEARCH STRATEGY (heuristic helper — non-integrated)
-// ---------------------------------------------------------------------------
-// TODO: This helper chooses between Sliding and KMP based on empirical
-// thresholds. It is intentionally non-integrated: we will add a wrapper for
-// `index_of` / `count` in a follow-up PR after benchmarking and testing.
+// SEARCH STRATEGY
 // ============================================================================
 
 pub type SearchStrategy {
@@ -2315,57 +2311,18 @@ pub type SearchStrategy {
   Kmp
 }
 
-fn max_int_list(xs: List(Int)) -> Int {
-  case xs {
-    [] -> 0
-    [first, ..rest] ->
-      list.fold(rest, first, fn(acc, v) {
-        case v > acc {
-          True -> v
-          False -> acc
-        }
-      })
-  }
-}
-
-fn choose_search_strategy_list(
-  text: List(String),
-  pattern: List(String),
-) -> SearchStrategy {
-  let n = list.length(text)
-  let m = list.length(pattern)
-  case m == 0 {
-    True -> Sliding
-    False -> {
-      // Build prefix table to detect repetitiveness (max border)
-      let pi = build_prefix_table_list(pattern)
-      let max_border = max_int_list(pi)
-
-      // Tunable thresholds from config
-      let min_m = config.kmp_min_pattern_len()
-      let large_n = config.kmp_large_text_threshold()
-      let large_m = config.kmp_large_text_min_pat()
-      let border_mul = config.kmp_border_multiplier()
-
-      case m >= min_m {
-        True -> Kmp
-        False ->
-          case n >= large_n && m >= large_m {
-            True -> Kmp
-            False ->
-              case max_border * border_mul >= m {
-                True -> Kmp
-                False -> Sliding
-              }
-          }
-      }
-    }
-  }
-}
-
+/// Prefers KMP for long patterns, and for medium ones when the text is large.
+/// The text is measured only when its length can change the answer.
 pub fn choose_search_strategy(text: String, pattern: String) -> SearchStrategy {
-  choose_search_strategy_list(
-    string.to_graphemes(text),
-    string.to_graphemes(pattern),
-  )
+  let pattern_len = grapheme_len(pattern)
+  let prefers_kmp =
+    pattern_len >= config.kmp_min_pattern_len()
+    || {
+      pattern_len >= config.kmp_large_text_min_pat()
+      && grapheme_len(text) >= config.kmp_large_text_threshold()
+    }
+  case prefers_kmp {
+    True -> Kmp
+    False -> Sliding
+  }
 }

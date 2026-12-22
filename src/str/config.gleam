@@ -1,15 +1,11 @@
-//// Configuration helpers for opt-in experimental features.
+//// Thresholds used to choose a search strategy.
 ////
-//// This module provides a single place to control compile-time or
-//// build-time toggles related to experimental string search helpers.
-//// By default features are disabled; projects may replace this module
-//// at build-time if they want a different default (e.g. enable in
-//// staging).
+//// The values are fixed. They are public so that callers can apply the same
+//// limits when they choose a strategy explicitly.
 
 /// Returns True when the smart search (heuristic KMP/sliding selection)
-/// should be enabled by default. This is intentionally `False` so that
-/// experimental APIs remain opt-in unless consumers explicitly enable
-/// them in their build.
+/// is enabled by default. It is `False`: the heuristic is used only by
+/// the `_auto` functions.
 pub fn smart_search_enabled() -> Bool {
   False
 }
@@ -29,7 +25,8 @@ pub fn kmp_large_text_min_pat() -> Int {
   8
 }
 
-/// Multiplier applied to max border to decide repetitiveness (default 2)
+/// Multiplier for the longest border of a pattern. The search heuristic does not
+/// use it: with this value it never changed the chosen strategy.
 pub fn kmp_border_multiplier() -> Int {
   1
 }

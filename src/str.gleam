@@ -33,7 +33,7 @@
 ////
 //// - **Search strategies**: KMP and sliding window algorithms with automatic selection
 //// - **Grapheme tokenization**: Pure Gleam Unicode segmentation
-//// - **Configuration**: Customizable search heuristics via `str/config`
+//// - **Configuration**: Search heuristic thresholds in `str/config`
 ////
 //// ## Note on Internal Modules
 ////
@@ -920,7 +920,7 @@ pub fn kmp_large_text_min_pat() -> Int {
   config.kmp_large_text_min_pat()
 }
 
-/// Multiplier applied to max border to decide repetitiveness.
+/// Multiplier for the longest border of a pattern. Not used by the heuristic.
 pub fn kmp_border_multiplier() -> Int {
   config.kmp_border_multiplier()
 }
