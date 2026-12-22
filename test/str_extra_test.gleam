@@ -1,7 +1,6 @@
 import gleam/list
 import gleam/string
 import str
-import str/internal/decompose
 import str/internal/translit
 
 pub fn ascii_fold_internal_helpers_test() {
@@ -9,11 +8,6 @@ pub fn ascii_fold_internal_helpers_test() {
   let with_comb = "e\u{0301}"
   let removed = translit.remove_combining_marks(with_comb)
   assert removed == "e"
-
-  // decompose Latin should expand common precomposed characters
-  let dec = decompose.decompose_latin("é")
-  // decomposer may produce e + combining acute; ensure combining exists
-  assert string.contains(dec, "\u{0301}")
 }
 
 pub fn ascii_fold_ligature_test() {
@@ -244,4 +238,23 @@ pub fn slugify_without_limit_test() {
   assert str.slugify_opts("one two", 0, "-", False) == "one-two"
   assert str.slugify_opts("one two", -1, "-", False) == "one-two"
   assert str.slugify_opts("one two", 1, "-", False) == "one"
+}
+
+pub fn ascii_fold_letter_with_extra_marks_test() {
+  assert str.ascii_fold("ž\u{0323}") == "z"
+  assert str.ascii_fold("Å\u{0323}") == "A"
+  assert str.ascii_fold("é\u{200D}") == "e\u{200D}"
+  assert str.ascii_fold("Œ\u{0301}") == "OE"
+}
+
+pub fn ascii_fold_no_decompose_keeps_marks_test() {
+  assert str.ascii_fold_no_decompose("é\u{0323}") == "e\u{0323}"
+  assert str.ascii_fold_no_decompose("Žž") == "Zz"
+}
+
+pub fn ascii_fold_applies_normalizer_between_passes_test() {
+  let compose = string.replace(_, "e", "é\u{0301}")
+  assert str.ascii_fold_with_normalizer("ñe", compose) == "ne"
+  assert str.ascii_fold_no_decompose_with_normalizer("ñe", compose)
+    == "ne\u{0301}"
 }

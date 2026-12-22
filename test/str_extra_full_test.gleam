@@ -1,5 +1,4 @@
 import str
-import str/internal/decompose
 
 // ASCII fold basic mappings (precomposed)
 pub fn ascii_fold_basic_test() {
@@ -10,11 +9,9 @@ pub fn ascii_fold_basic_test() {
   assert str.ascii_fold("Ł") == "L"
 }
 
-// Decomposed input handling: decomposer expands and ascii_fold removes marks
+// Decomposed input handling: ascii_fold removes marks
 pub fn ascii_fold_decomposed_test() {
-  let dec = decompose.decompose_latin("Å")
-  // decomposed should contain combining ring
-  assert dec != "Å"
+  let dec = "A\u{030A}"
   // ascii_fold should normalize decomposed to base
   assert str.ascii_fold(dec) == "A"
   // ascii_fold_no_decompose should leave decomposed sequence intact

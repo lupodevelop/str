@@ -201,9 +201,8 @@ str.ascii_fold("straße")        // → "strasse"
 str.ascii_fold("æon")           // → "aeon"
 ```
 
-`ascii_fold_no_decompose` applies only the precomposed replacement table,
-skipping NFD decomposition. Use it when the input is already NFC-normalized
-and you want to avoid re-decomposing.
+`ascii_fold_no_decompose` applies only the replacement table and keeps the
+combining marks found in the input.
 
 For OTP-based NFC/NFD normalization, see [otp_integration.md](otp_integration.md).
 

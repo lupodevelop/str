@@ -7,140 +7,51 @@
 
 import gleam/list
 import gleam/string
-import str/internal/decompose
 import str/internal/translit
 
-/// Core ASCII folding implementation with optional decomposition.
-/// Applies replacement tables, optionally decomposes Latin chars and removes
-/// combining marks. Internal use only.
-///
-/// Pipeline when decompose=True:
-/// 1. Apply replacement table (handles precomposed chars like é → e, ß → ss)
-/// 2. Decompose remaining Latin chars (é → e + combining accent)
-/// 3. Remove combining marks (strips accents, leaving base chars)
-/// 4. Apply replacement table again (catch chars that didn't match in step 1
-///    due to attached combining marks, e.g., "Å\u{0323}" doesn't match "Å"
-///    but after removing the dot below, "Å" matches)
-///
-fn ascii_fold_full(s: String, decompose: Bool) -> String {
-  // Use the centralized replacement table from the internal module.
-  let reps = translit.replacements()
-
-  // Apply replacement table first (handles precomposed characters)
-  let replaced =
-    list.fold(reps, s, fn(acc, pair) {
-      let #(from, to) = pair
-      string.replace(acc, from, to)
-    })
-
-  // Optionally decompose (expand precomposed letters) and then remove
-  // combining marks. Decomposition is limited to Latin ranges and is
-  // performed in pure Gleam by `internal_decompose`.
-  case decompose {
-    True -> {
-      let after_decompose =
-        replaced
-        |> decompose.decompose_latin
-        |> translit.remove_combining_marks
-
-      // Second pass: catch precomposed chars that didn't match initially
-      // because they had combining marks attached (string.replace matches
-      // exact codepoint sequences, so "Å\u{0323}" != "Å")
-      list.fold(reps, after_decompose, fn(acc, pair) {
-        let #(from, to) = pair
-        string.replace(acc, from, to)
-      })
-    }
-    False -> replaced
-  }
-}
-
 /// Converts Unicode text to ASCII equivalents.
-/// Applies replacement tables, decomposes Latin chars and removes combining marks.
+/// Removes combining marks, then applies the replacement table.
 ///
 ///   ascii_fold("café") -> "cafe"
 ///   ascii_fold("straße") -> "strasse"
 ///   ascii_fold("Crème Brûlée") -> "Creme Brulee"
 ///
 pub fn ascii_fold(s: String) -> String {
-  ascii_fold_full(s, True)
+  s
+  |> translit.remove_combining_marks
+  |> translit.replace_characters
 }
 
-/// ASCII folding without decomposition step.
 /// Applies only the replacement table, preserving combining marks.
 ///
 ///   ascii_fold_no_decompose("café") -> "cafe"
 ///
 pub fn ascii_fold_no_decompose(s: String) -> String {
-  ascii_fold_full(s, False)
+  translit.replace_characters(s)
 }
 
-/// ASCII folding with custom normalizer for production Unicode handling.
-/// The normalizer (typically OTP's :unicode module) is applied between
-/// decomposition and combining mark removal.
-///
-/// Pipeline:
-/// 1. Apply replacement table (precomposed chars)
-/// 2. Decompose Latin chars
-/// 3. Apply custom normalizer (e.g., NFC/NFD from OTP)
-/// 4. Remove combining marks
-/// 5. Apply replacement table again (catch chars with attached combining marks)
+/// ASCII folding with a custom normalizer, such as NFC or NFD from OTP.
+/// The normalizer receives the text after a first replacement pass. Its result
+/// is folded again, so it may return either composed or decomposed letters.
 ///
 ///   ascii_fold_with_normalizer("café", my_nfd) -> "cafe"
 ///
 pub fn ascii_fold_with_normalizer(s: String, normalizer) -> String {
-  let reps = translit.replacements()
-
-  let replaced =
-    list.fold(reps, s, fn(acc, pair) {
-      let #(from, to) = pair
-      string.replace(acc, from, to)
-    })
-
-  let after_normalize =
-    replaced
-    |> decompose.decompose_latin
-    |> normalizer
-    |> translit.remove_combining_marks
-
-  // Second pass for chars that didn't match due to attached combining marks
-  list.fold(reps, after_normalize, fn(acc, pair) {
-    let #(from, to) = pair
-    string.replace(acc, from, to)
-  })
+  s
+  |> translit.replace_characters
+  |> normalizer
+  |> ascii_fold
 }
 
-/// ASCII folding without decomposition, with custom normalizer.
-/// The replacement table is applied twice: before and after normalization.
-/// This handles cases where the normalizer (e.g., NFC) may compose characters
-/// into precomposed forms that the table can then convert.
-///
-/// Pipeline:
-/// 1. Apply replacement table (precomposed chars)
-/// 2. Apply custom normalizer (may produce new precomposed chars)
-/// 3. Apply replacement table again (catch newly composed chars)
-///
+/// Same as `ascii_fold_with_normalizer`, but preserves combining marks.
 pub fn ascii_fold_no_decompose_with_normalizer(
   s: String,
   normalizer,
 ) -> String {
-  let reps = translit.replacements()
-
-  // First pass: handle precomposed characters in the input
-  let replaced =
-    list.fold(reps, s, fn(acc, pair) {
-      let #(from, to) = pair
-      string.replace(acc, from, to)
-    })
-
-  // Apply the user-provided normalizer (e.g., NFC, NFD)
-  let normalized = normalizer(replaced)
-
-  // Second pass: handle any precomposed characters produced by normalizer
-  list.fold(reps, normalized, fn(acc, pair) {
-    let #(from, to) = pair
-    string.replace(acc, from, to)
-  })
+  s
+  |> translit.replace_characters
+  |> normalizer
+  |> translit.replace_characters
 }
 
 fn is_ascii_digit(code: Int) -> Bool {

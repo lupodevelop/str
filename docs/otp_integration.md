@@ -1,6 +1,6 @@
 # OTP Integration
 
-`str` is OTP-free by design. Its internal decomposer covers common Latin
+`str` is OTP-free by design. Its replacement table covers common Latin
 scripts; for production-grade Unicode normalization (NFC/NFD) pass an OTP
 normalizer function from your application.
 
@@ -26,11 +26,11 @@ pub fn otp_nfd(s: String) -> String {
 ```gleam
 import str
 
-// Full pipeline: decompose → normalize via OTP → remove combining marks
+// Full pipeline: replace → normalize via OTP → remove marks → replace
 str.ascii_fold_with_normalizer("Crème Brûlée", otp_nfd)
 // → "Creme Brulee"
 
-// Skip decomposition, apply normalizer only
+// Same, but keep combining marks
 str.ascii_fold_no_decompose_with_normalizer("Café", otp_nfd)
 ```
 

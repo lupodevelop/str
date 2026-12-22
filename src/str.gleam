@@ -779,12 +779,10 @@ pub fn ascii_fold(text: String) -> String {
   extra.ascii_fold(text)
 }
 
-/// ASCII folding without Unicode decomposition.
+/// ASCII folding that preserves combining marks.
 ///
-/// Unlike `ascii_fold`, this function skips the NFD decomposition step and
-/// applies only the direct replacement table. Use this when the input is
-/// already NFC-normalized and you want to avoid re-decomposing it, or when
-/// you need to preserve combining marks that decomposition would expose.
+/// Unlike `ascii_fold`, this function applies only the replacement table and
+/// does not remove the combining marks found in the input.
 ///
 /// Precomposed characters in the replacement table (e.g. `"é"` → `"e"`) are
 /// still converted. Characters not in the table are left unchanged.
@@ -794,10 +792,8 @@ pub fn ascii_fold(text: String) -> String {
 /// ```gleam
 /// ascii_fold_no_decompose("café")
 /// // -> "cafe"   // "é" is in the precomposed table
-/// ascii_fold("straße")
-/// // -> "strasse"  // ligature handled by decompose path
-/// ascii_fold_no_decompose("straße")
-/// // -> "strasse"  // also in the table directly
+/// ascii_fold_no_decompose("e\u{0301}")
+/// // -> "e\u{0301}"  // the combining mark is kept
 /// ```
 pub fn ascii_fold_no_decompose(text: String) -> String {
   extra.ascii_fold_no_decompose(text)
@@ -808,7 +804,7 @@ pub fn ascii_fold_with_normalizer(text: String, normalizer) -> String {
   extra.ascii_fold_with_normalizer(text, normalizer)
 }
 
-/// ASCII folding without decomposition, with custom normalizer.
+/// ASCII folding that preserves combining marks, with custom normalizer.
 pub fn ascii_fold_no_decompose_with_normalizer(
   text: String,
   normalizer,

@@ -1,7 +1,5 @@
 import str
 
-// internal_decompose not needed directly here; folding covers decomposed inputs
-
 pub fn corpus_french_test() {
   assert str.ascii_fold("Élévation déjà") == "Elevation deja"
 }
