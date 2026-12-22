@@ -320,11 +320,13 @@ pub fn pascal_to_snake(s: String) -> String {
 /// Converts snake_case to camelCase without aggressively stripping characters.
 ///
 ///   snake_to_camel("snake_case_name") -> "snakeCaseName"
+///   snake_to_camel("_private_name") -> "_privateName"
 ///
 pub fn snake_to_camel(s: String) -> String {
-  let parts = string.split(s, "_")
-  case parts {
+  case string.split(s, "_") {
     [] -> ""
+    ["", next, ..rest] ->
+      "_" <> snake_to_camel(string.join([next, ..rest], "_"))
     [first, ..rest] -> {
       let camel_rest =
         list.fold(rest, "", fn(acc, part) {

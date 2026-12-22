@@ -40,3 +40,9 @@ pub fn camel_to_snake_digits_test() {
   str.camel_to_snake("user2ID") |> should.equal("user2_id")
   str.camel_to_snake("level42") |> should.equal("level42")
 }
+
+pub fn snake_to_camel_leading_underscore_test() {
+  str.snake_to_camel("_private_name") |> should.equal("_privateName")
+  str.snake_to_camel("__private") |> should.equal("__private")
+  str.snake_to_camel("_") |> should.equal("_")
+}
