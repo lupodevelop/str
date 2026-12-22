@@ -2,6 +2,43 @@
 
 All notable changes to this project are documented in this file.
 
+## [2.2.0] - 2026-12-22
+
+No signature changes. Results change only where listed under Fixed. Slugs of
+texts with the letters listed there differ from the ones made by 2.1.1: check
+any slug you have stored before regenerating it.
+
+### Performance
+
+- `ascii_fold`, `slugify` and the `to_*_case` functions read the text once instead of once per table entry. Short titles are much faster, most of all on Erlang. On JavaScript, long texts with many accents are somewhat slower.
+- `index_of`, `last_index_of`, `contains` and `count` return at once when the needle is absent, and no longer copy the text at each position. Repetitive texts no longer take seconds on JavaScript.
+- `starts_with`, `ends_with`, `take`, `drop`, `at` and `length` no longer split the whole text into graphemes when they do not need to.
+- `index_of_auto`, `count_auto` and `choose_search_strategy` no longer build a prefix table to choose the algorithm.
+- `build_prefix_table` and `build_kmp_maps` run in linear time.
+- `distance` and `similarity` skip the parts that the two strings share at both ends.
+
+### Fixed
+
+- The package compiles with every `gleam_stdlib` version it declares. Before, it needed 0.69.0 or later.
+- `is_ascii` returns `True` for text that contains `\r\n`.
+- `slugify_opts` trims separators longer than one character: `"Hello World!"` with `"--"` gives `"hello--world"`, not `"hello--world--"`.
+- On Erlang, `ascii_fold` and `slugify` convert letters followed by extra combining marks, joiners or emoji modifiers, as they already did on JavaScript.
+- `ascii_fold`, `slugify` and the `to_*_case` functions convert every letter from U+00C0 to U+017F, and `ẞ`. `slugify("Tōkyō")` gives `"tokyo"`, not `"t-ky"`. `ascii_fold_no_decompose` converts the same letters, `Ž` and `ž` included.
+- `partition`, `splitn` and `replace_first` never cut a grapheme in two, and on JavaScript an empty separator no longer matches. The check makes them slower on large texts.
+- `slugify_opts` with `preserve_unicode` trims a leading separator followed by a combining mark on JavaScript.
+- `camel_to_snake` and `pascal_to_snake` split after a digit: `"user2Name"` gives `"user2_name"`.
+- `snake_to_camel` keeps leading underscores: `"_private_name"` gives `"_privateName"`.
+
+### Documentation
+
+- `slugify_opts`: a `max_len` of `0` means no limit, as it always did.
+- `truncate`: explained when the result can exceed `max_len`.
+- `truncate_default`, `truncate_strict`, `to_snake_case`, `swapcase` and the search thresholds: descriptions match the behaviour.
+
+Contributed by: Daniele (`lupodevelop`)
+
+---
+
 ## [2.1.1] - 2026-04-22
 
 ### Documentation
